@@ -28,17 +28,21 @@ body{
   color:var(--ink);
   font-family:var(--body);
   min-height:100vh;
-  padding:22px 16px 60px;
+  padding:10px 10px 14px;
   -webkit-font-smoothing:antialiased;
 }
-.cabinet{max-width:540px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
-.brand{display:flex;flex-direction:column;gap:7px;align-items:center;text-align:center}
+.cabinet{
+  /* 게임 화면(2:3)이 창 높이 안에 다 들어오도록 폭을 높이에서 거꾸로 잡는다 (2026-12-06) */
+  max-width:min(540px, calc((100vh - 70px) * 2 / 3));
+  max-width:min(540px, calc((100dvh - 70px) * 2 / 3));
+  margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.brand{display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center}
 .eyebrow{
   font-family:var(--pixel);font-size:8px;letter-spacing:.22em;color:var(--cyan);
   text-shadow:0 0 12px rgba(53,224,255,.55);
 }
 .brand h1{
-  font-family:var(--pixel);font-size:27px;margin:2px 0 4px;letter-spacing:.1em;
+  font-family:var(--pixel);font-size:24px;margin:0;letter-spacing:.1em;
   text-wrap:balance;
   background:linear-gradient(180deg,#ffffff 0%,#8fd8ff 55%,#35e0ff 100%);
   -webkit-background-clip:text;background-clip:text;color:transparent;
@@ -51,6 +55,18 @@ body{
   box-shadow:0 0 0 1px rgba(0,0,0,.6), 0 24px 60px -20px rgba(53,224,255,.35), inset 0 0 90px rgba(53,224,255,.06);
 }
 #game{position:absolute;inset:0}
+
+/* ── 휴대폰 — 둥근 테두리와 바깥 여백을 거의 없애 게임 화면을 최대한 넓게 쓴다 (2026-12-06) ── */
+@media (max-width:600px){
+  body{padding:4px 0 0}
+  .cabinet{
+    max-width:min(100%, calc((100vh - 34px) * 2 / 3));
+    max-width:min(100%, calc((100dvh - 34px) * 2 / 3));
+    gap:4px}
+  .eyebrow{display:none}
+  .brand h1{font-size:16px}
+  .stage{border-radius:0;border:0;box-shadow:none}
+}
 #game canvas{display:block;width:100%!important;height:100%!important}
 
 /* ===== 화면 맨 위 아이템 버튼 줄 ===== */
@@ -74,8 +90,9 @@ body{
 }
 .ibtn .iico{font-size:14px;line-height:1;color:var(--cyan)}
 .ibtn[data-slot="bomb"] .iico{color:var(--bad)}
-.ibtn[data-slot="repair"] .iico{color:var(--good)}
-.ibtn[data-slot="missile1"] .iico,.ibtn[data-slot="missile3"] .iico{color:var(--violet)}
+.ibtn[data-slot="refuel"] .iico{color:var(--good)}
+.ibtn[data-slot="missile3"] .iico{color:var(--violet)}
+.ibtn[data-slot="nuke"] .iico{color:var(--amber)}
 .ibtn[data-slot="special"] .iico{color:var(--amber)}
 .ibtn .iname{font-family:var(--body);font-size:10px;color:var(--ink-dim);line-height:1.1}
 .ibtn .icount{font-family:var(--pixel);font-size:9px;color:var(--ink);line-height:1}
@@ -307,8 +324,12 @@ kbd{font-family:var(--pixel);font-size:9px;background:rgba(255,255,255,.08);bord
   font-family:var(--pixel);font-size:11px;color:var(--cyan);background:rgba(53,224,255,.14);
 }
 .uico.it-repair{color:var(--good);background:rgba(61,220,151,.14)}
+.uico.it-refuel{color:var(--good);background:rgba(61,220,151,.14)}
 .uico.it-bomb{color:var(--bad);background:rgba(255,93,93,.14)}
-.uico.it-missile1,.uico.it-missile3{color:var(--violet);background:rgba(164,92,255,.14)}
+.uico.it-missile3{color:var(--violet);background:rgba(164,92,255,.14)}
+.uico.it-nuke{color:var(--amber);background:rgba(255,194,71,.14)}
+.shopnote{margin:0 0 8px;font-size:12px;color:var(--ink-dim);line-height:1.5}
+.shopnote b{color:var(--amber)}
 .uico.it-shield{color:var(--amber);background:rgba(255,194,71,.14)}
 .uico.it-special{color:var(--amber);background:rgba(255,194,71,.14)}
 .uico.sh{width:38px;height:38px;background:rgba(53,224,255,.1);padding:2px}
@@ -758,3 +779,156 @@ body.pvpwide .notes{display:none}
 /* 방 번호 넣는 칸 */
 .namein.pw.big{font-size:30px;letter-spacing:.45em;padding:14px 10px;text-indent:.45em}
 .roomsub.wait{color:var(--amber);margin-top:12px}
+
+/* =====================================================================
+   글씨 크게 — 2026-12-06 선생님 요청 ("글자가 작아서 잘 안 보인다, 1.5배 정도")
+   한글 글씨는 약 1.5배, 넓적한 픽셀 글꼴(숫자·영문)은 칸을 넘지 않게 약 1.3배로 키웠다.
+   화면 위 숫자판(아이템 줄·HUD·HP 막대)은 자리가 정해져 있어 칸 위치도 같이 내렸다.
+   되돌리고 싶으면 이 덩어리만 지우면 된다.
+   ===================================================================== */
+
+/* 타이틀 머리 줄 — 제목 옆 '조작방법' / 'PvP란' 안내 버튼 */
+.headrow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
+.headrow h2{margin:0;flex:1;min-width:0}
+.helpbtn{
+  flex:none;cursor:pointer;margin-top:2px;
+  font-family:var(--display);font-size:17px;letter-spacing:.02em;
+  padding:7px 12px;border-radius:999px;color:var(--amber);
+  background:rgba(255,194,71,.1);border:1px solid rgba(255,194,71,.5);
+  transition:background .12s ease,transform .1s ease;
+}
+.helpbtn:hover,.helpbtn.on{background:rgba(255,194,71,.24)}
+.helpbtn:active{transform:scale(.94)}
+.helpbtn:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.helpbox{
+  margin:4px 0 14px;padding:12px 14px;border-radius:11px;text-align:left;
+  background:rgba(255,194,71,.07);border:1px solid rgba(255,194,71,.3);
+}
+.helpbox.pop{animation:rise .22s cubic-bezier(.2,.8,.3,1)}
+.helpbox ul{margin:0;padding-left:20px;display:grid;gap:7px}
+.helpbox li{font-size:16px;line-height:1.6;color:var(--ink-dim);word-break:keep-all}
+.helpbox li b{color:var(--ink);font-weight:700}
+.helpbox kbd{font-size:11px;padding:3px 6px}
+@media (prefers-reduced-motion:reduce){.helpbox.pop{animation:none}}
+
+/* 타이틀의 지난 기록 — 이제 WAVE · SCORE 두 칸, SCORE 칸을 넓게 */
+.resume .stat-row .stat.wide{flex:2.2}
+.resume .stat{container-type:inline-size}
+/* 숫자가 길어져도 칸 안에 — 픽셀 글꼴은 한 글자가 글씨 크기만큼 넓으니 칸 폭 ÷ 11글자(999,999,999)로 줄인다 */
+.resume .stat .value{font-size:19px;white-space:nowrap}
+.resume .stat.wide .value{font-size:14px;font-size:min(19px, calc(100cqi / 11))}
+.pickbtn{margin-top:9px}
+
+/* 오버레이 카드 공통 */
+.card{max-width:460px}
+.card .tag{font-size:10px}
+.card h2{font-size:31px}
+.card p.sub{font-size:17px}
+.label{font-size:9px}
+.rlabel,.klabel,.tlabel{font-size:10px}
+.stat .value{font-size:19px}
+.btn{font-size:21px;padding:14px}
+.btn.sm{font-size:17px;padding:11px}
+.subbtns.two .btn{font-size:19px}
+.btn em{font-size:15px}
+.walletline{font-size:17px}
+.walletline b{font-size:15px}
+.savenote{font-size:14.5px}
+.roomsub{font-size:16px}
+.namein{font-size:22px}
+.namein::placeholder{font-size:18px}
+.namein.pw{font-size:18px}
+.namemsg{font-size:15.5px;min-height:21px}
+.kname{font-size:16px}
+.steps li,.diag li{font-size:16px}
+.steps code,.diag code{font-size:14px}
+.teacherbox .roomsub{font-size:15.5px}
+
+/* 퀴즈 */
+.q{font-size:25px}
+.qhint{font-size:16px}
+.choice{font-size:19px;padding:13px 14px}
+.choice .key{font-size:11px;min-width:16px}
+.mcols .choice{font-size:17px;padding:11px 10px}
+.qinput{font-size:21px}
+.verdict{font-size:17px}
+.earn{font-size:16px}
+.earn b{font-size:13px}
+.reward strong{font-size:19px}
+.reward span{font-size:15px}
+
+/* 상점 */
+.card.shop{max-width:460px}
+.wallet{font-size:15px}
+.wallet b{font-size:14px}
+.tab{font-size:17px;padding:8px 4px}
+.uinfo strong{font-size:17.5px}
+.uinfo strong em{font-size:9px}
+.udesc,.unow{font-size:14px}
+.buy{font-size:12px;padding:10px 10px}
+
+/* 웨이브 고르기 · 개발자 모드 */
+.wcell{font-size:13px}
+.wgrid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}
+.devbtn{font-size:15px}
+.devgrp h4{font-size:9px}
+.devnote{font-size:14px}
+
+/* PvP 대기실 · 선생님 화면 · 결과 */
+.pchip{font-size:16px}
+.pname{font-size:16.5px}
+.ppts{font-size:12px}
+.tbtn{font-size:14px;padding:5px 10px}
+.tcount{font-size:15.5px}
+.tcount b{font-size:13px}
+.pvlist.still .pvn{font-size:15px;width:110px}
+.pvpts{font-size:12px;width:64px}
+.bcard .bwho{font-size:12px}
+
+/* 게임 화면 위 숫자판 — 아이템 줄 · 점수 · HP 막대 (칸 위치도 같이 내린다)
+   아이템 버튼이 커져 아래 끝이 62px 까지 내려온다 → 점수 줄을 66px 로, 멈춤 버튼도 같이 내린다.
+   HP 막대(109px)는 그대로 두어도 점수 줄(66+38=104px) 아래에 들어온다. */
+.hud{top:66px}
+.pausebtn{top:66px}
+.ibtn .ikey{font-size:7px}
+.ibtn .iico{font-size:18px}
+.ibtn .iname{font-size:13px}
+.ibtn .icount{font-size:11px}
+.hud .label{font-size:9px}
+.hud .value{font-size:16px}
+.hptext{font-size:10px}
+.pausebtn{font-size:12px}
+.pausebtn span{font-size:12px}
+.who,.savetag{font-size:14px}
+.dev-badge{font-size:9px}
+
+/* PvP 경기 숫자판 (플레이어 화면) */
+.pvteam b{font-size:16px}
+.pvteam i{font-size:10px}
+.pvclock{font-size:18px}
+.pvrow .pvn{font-size:13.5px;width:84px}
+.pvnote{font-size:15px}
+.pvsp{font-size:15px}
+.pvstop{font-size:15px}
+
+/* 카드가 화면보다 길어지면 위가 잘려 스크롤로도 못 보던 문제 (글씨를 키우며 드러났다) —
+   가운데 맞춤 대신 '최소 화면 높이짜리 칸' 안에서 가운데에 두어, 길면 위에서부터 스크롤된다. */
+.overlay.show:not(.shopmode){display:flex;flex-direction:column;align-items:center}
+.overlay.show:not(.shopmode) > *{margin-top:auto;margin-bottom:auto;flex:none}
+
+/* 휴대폰·낮은 화면 — 카드 안 여백을 줄이고 글씨는 1.3배 정도로 (1.5배면 타이틀이 한 화면을 크게 넘는다) */
+@media (max-width:600px), (max-height:760px){
+  .overlay{padding:10px}
+  .card{padding:15px}
+  .card h2{font-size:25px}
+  .card p.sub{font-size:15px;margin-bottom:12px;line-height:1.5}
+  .btn{font-size:18px;padding:12px;margin-top:11px}
+  .subbtns.two .btn{font-size:16.5px}
+  .btn.sm{font-size:15.5px;padding:9px}
+  .helpbtn{font-size:15px;padding:6px 10px}
+  .helpbox li{font-size:14.5px}
+  .walletline{font-size:15.5px;margin-top:10px}
+  .savenote{font-size:13px}
+  .q{font-size:21px}
+  .choice{font-size:17px;padding:11px 12px}
+}

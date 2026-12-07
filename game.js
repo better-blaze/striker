@@ -18,17 +18,19 @@ const QUIZ_DATA = [
 /* ==========================================================================
    가격을 고치고 싶을 때 — 어디를 보면 되는지
 
-     아이템 값      → ITEMS 표의 cost        (공중급유 · 폭탄 · 유도탄1 · 유도탄3)
-     수리 값        → HEALS 표의 cost        (수리 소 · 중 · 대)
-     보호막 값      → SHIELD.costs           ([1겹, 2겹, 3겹] 세 숫자)
-     기체 특수기능  → SPECIALS 표의 cost     (레이저포 · 스텔스 · 지원요청 · EMP)
+     아이템 값      → CONFIG.priceRate       (2026-12-07 부터 고정 값이 아니라 비율이다)
+                      값 = 올림( 격파한 최고 웨이브의 MaxP × 비율 )
+                      수리 0.05 · 유도탄 0.05 · 폭탄 0.1 · 원자폭탄 0.25 · 보호막 0.03 · 특수기능 0.1
+     MaxP(웨이브에서 격추로 벌 수 있는 최대 포인트) → CONFIG.maxPRefWave · maxPRefPts · maxPMin
      업그레이드 값  → UPGRADES 표의 cost 와 mul
                       (cost = 1레벨 값, mul = 레벨이 오를 때마다 곱하는 배수)
      발사각 조절    → CONFIG.spreadCost      (레벨 없이 항상 같은 값)
      기체 값        → SHIPS 표의 cost        (미그21 포함)
      스트라이커 할인 → SHIPS.striker.discount (지금은 0 = 할인 없음, 0.10 이면 10% 싸게)
 
-   버는 쪽을 바꾸려면 CONFIG.pointsCorrect(퀴즈 정답)와 ENEMY 표의 pts(동전 값)를 봅니다.
+   버는 쪽을 바꾸려면 퀴즈 정답(CONFIG.quizMaxPMul · pointsCorrect)과 MaxP 세 값을 봅니다.
+   퀴즈 정답 = 그 웨이브 MaxP × quizMaxPMul(올림), 최소 pointsCorrect (2026-12-07).
+   (2026-12-07 부터 ENEMY 표의 pts 는 동전 값에 쓰이지 않는다 — 한 웨이브의 동전을 다 합치면 MaxP 다.)
    ========================================================================== */
 
 /* ==========================================================================
@@ -57,14 +59,25 @@ const CONFIG = {
   enemyDamageMul: 6,
 
   // --- 포인트 ---
-  pointsCorrect: 100,     // 퀴즈 정답
+  pointsCorrect: 100,     // 퀴즈 정답의 최솟값 (2026-12-07 부터 아래 quizMaxPMul 과 함께 쓴다)
+  quizMaxPMul: 0.5,       // 퀴즈 정답 = 그 웨이브 MaxP × 이 값 (올림). 40웨이브부터 100 을 넘는다
   pointsWrong: 0,         // 퀴즈 오답
   spreadCost: 100,        // 발사각을 한 번 바꾸는 값 (레벨과 무관하게 항상 같다)
   saveEveryMs: 8000,
+
+  // --- 격추 포인트 상한 MaxP (2026-12-07 선생님 요청) ---
+  // 한 웨이브에서 격추(동전)로 벌 수 있는 최대 포인트 = maxPRefPts × 웨이브 ÷ maxPRefWave, 최소 maxPMin.
+  // 50웨이브 250P 에서 선형으로 → 1~4웨이브 20P · 10웨이브 50P · 50웨이브 250P · 100웨이브 500P.
+  // 그 웨이브의 동전을 **모두** 주우면 정확히 MaxP 가 된다(보스 웨이브는 보스 동전 하나가 MaxP).
+  maxPRefWave: 50,
+  maxPRefPts: 250,
+  maxPMin: 20,
+  // --- 아이템 값 (2026-12-07) — 격파한 최고 웨이브의 MaxP × 비율을 올림한 값 ---
+  priceRate: { refuel:0.05, missile3:0.05, bomb:0.1, nuke:0.25, shield:0.03, special:0.1 },
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
-  pvpBombMul: 9,          // PvP 에서 B52 폭탄이 상대 팀 모두에게 주는 피해 = d × 이 값 (방어력은 따로 뺀다)
+  pvpBombMul: 4,          // PvP 에서 B52 폭탄이 상대 팀 모두에게 주는 피해 = d × 이 값 (방어력은 따로 뺀다)
   pvpHpMul: 2,            // 대전에서는 HP 를 이 배수로 늘린다.
                           //   봇 둘을 한 줄에 세워 재 보니 업그레이드 0단계끼리는 초당 15 피해였다.
                           //   2배(HP 200)면 '한 번도 안 피했을 때' 13초, 실제로는 30~40초쯤 걸린다.
@@ -90,6 +103,12 @@ const CONFIG = {
   pvpRewardBase: 400,
   pvpWinBonus: 100,
   dropRate: 0.40,         // 적을 잡았을 때 동전이 떨어질 확률
+  // --- 아이템 드롭 (2026-12-06 선생님 요청) ---
+  // 한 웨이브에 itemDropChance 확률로, 동전 하나가 아래 아이템 중 하나로 바뀌어 떨어진다.
+  // 몇 번째 동전이 바뀔지는 웨이브 앞쪽 itemDropSpan 비율 안에서 무작위로 정한다.
+  itemDropChance: 0.60,
+  itemDropKinds: ['missile3', 'shield', 'bomb', 'refuel'],   // 원자폭탄은 떨어지지 않는다 (상점에서만)
+  itemDropSpan: 0.7,
   coinSpeed: 95,          // 동전이 떨어지는 속도(px/s)
 
   // --- 자석 (미그21 전용) ---
@@ -128,11 +147,15 @@ const CONFIG = {
   supportInvulnSec: 3,    // 등장 후 무적 시간(초)
 
   // --- 아이템 위력 (d 의 배수) ---
-  bombMul: 9,             // 폭탄  : 화면의 모든 적에게 d × 9
-  missile1Mul: 7,         // 유도탄1: 한 발에 d × 7
-  missile3Mul: 4,         // 유도탄3: 세 발, 각각 d × 4
-  missile3GapMs: 400,     // 유도탄3 발사 간격(ms) — 한꺼번에가 아니라 차례로 나간다
-  refuelHeal: 50          // 공중급유 한 번에 회복하는 HP
+  bombMul: 4,             // 폭탄  : 화면의 모든 적에게 d × 4 (2026-12-07 9 → 4, B52 특수 폭탄도 같다)
+  missile3Mul: 4,         // 유도탄: 세 발, 각각 d × 4
+  missile3GapMs: 400,     // 유도탄 발사 간격(ms) — 한꺼번에가 아니라 차례로 나간다
+  refuelHeal: 50,         // 수리 한 번에 회복하는 HP
+  // --- 원자폭탄 (2026-12-07) ---
+  nukeMul: 12,            // 화면의 모든 적에게 d × 12
+  nukeBossPct: 0.3,       // 보스만은 d 배수가 아니라 보스 전체 HP 의 이 비율만큼 깎는다 (2026-12-07)
+  nukeFallMs: 1000,       // 투하 후 터질 때까지(ms) — 화면 가운데로 떨어진다
+  nukeCalmMs: 2000        // 터진 뒤 이 시간 동안 새 적이 안 나오고 살아남은 적도 못 쏜다
 };
 
 /* ========================== 기본 설정값 ========================== */
@@ -141,6 +164,19 @@ const COL = { cyan:0x35e0ff, white:0xe8f0ff, magenta:0xff3d7f, violet:0xa45cff,
               orange:0xff7a3d, amber:0xffc247, crimson:0xe02a52, deep:0x1c6f8c,
               steel:0xb9c6e0, red:0xff5d5d, good:0x3ddc97 };
 const MAX_MISSILE = 2, MAX_BOMBS = 3;
+
+// 웨이브 n 에서 격추로 벌 수 있는 최대 포인트 (MaxP) — 위 CONFIG.maxPRef… 참고
+function maxPOf(n){
+  return Math.max(CONFIG.maxPMin, Math.round(CONFIG.maxPRefPts * (n | 0) / CONFIG.maxPRefWave));
+}
+// 아이템 값 — 격파한 최고 웨이브(cleared)의 MaxP × 비율을 올림한 자연수 (최소 1)
+// 웨이브 n 의 퀴즈를 맞혔을 때 받는 포인트 — MaxP × quizMaxPMul 을 올림, 최소 pointsCorrect
+function quizPoints(n){
+  return Math.max(CONFIG.pointsCorrect, Math.ceil(maxPOf(n) * CONFIG.quizMaxPMul - 1e-9));
+}
+function itemPrice(kind, cleared){
+  return Math.max(1, Math.ceil(maxPOf(cleared) * CONFIG.priceRate[kind] - 1e-9));
+}
 
 /* ==========================================================================
    업그레이드 표 — 상점에서 포인트로 사는 기체 성능.
@@ -158,9 +194,11 @@ const UPGRADES = {
   count:   { name:'총알 개수', icon:'⋯',  step:1,  max:6, cost:180, mul:1.8,
              desc:'한 번에 나가는 탄 수',
              show:lv => `${1 + lv}발` },
-  defense: { name:'방어력',    icon:'◇',  step:8,  max:6, cost:100, mul:1.7,
+  // 방어력 — 2026-12-07 step 8 → 3. 전부 올려도(−18) 적 탄 한 방이 대략 10 남짓 깎이게 맞췄다.
+  //   (적 탄 피해 = ENEMY.dmg × enemyDamageMul: 잡졸 24 · 위버/폭격기 30 · 중장갑 36 · 보스 48)
+  defense: { name:'방어력',    icon:'◇',  step:3,  max:6, cost:100, mul:1.7,
              desc:'맞을 때 깎이는 피해를 줄임',
-             show:lv => lv === 0 ? '없음' : `피해 −${lv*8}` },
+             show:lv => lv === 0 ? '없음' : `피해 −${lv*3}` },
   hp:      { name:'총 HP',     icon:'♥',  step:25, max:6, cost:120, mul:1.7,
              desc:'버틸 수 있는 최대 HP',
              show:lv => `${CONFIG.playerHp + lv*25}` }
@@ -598,29 +636,26 @@ function esc(t){
 
 /* ==========================================================================
    아이템 표 — 상점에서 사고, 화면 맨 위 버튼으로 쓴다.
-   slot : 버튼 자리 (수리 소·중·대는 버튼 하나를 같이 쓴다)
+   slot : 버튼 자리      max : 한 웨이브에 쓸 수 있는 최대 개수
+   값은 표에 없다 — itemPrice(키, 격파한 최고 웨이브) 로 계산한다 (CONFIG.priceRate).
+   2026-12-07: 수리(소·중·대)를 없애고 '공중급유' 를 '수리' 로, 유도탄1 을 없애고 유도탄3 을 '유도탄' 으로.
+               키 이름(refuel·missile3)은 옛 저장과 맞추려고 그대로 두었다.
    ========================================================================== */
 const ITEMS = {
-  refuel:   { name:'공중급유',  slot:'refuel',   max:5,  cost:20, desc:'누르면 그 자리에서 HP 50 회복' },
-  bomb:     { name:'폭탄',      slot:'bomb',     max:3,  cost:20, desc:'화면의 모든 적에게 10d · 적 탄도 전부 지움' },
-  missile1: { name:'유도탄 1',  slot:'missile1', max:3, cost:10,  desc:'적을 따라가는 유도탄 1발 · 7d' },
-  missile3: { name:'유도탄 3',  slot:'missile3', max:3,  cost:15, desc:'유도탄 3발을 0.4초 간격으로 · 각 4d' }
+  refuel:   { name:'수리',      slot:'refuel',   max:5, desc:'누르면 그 자리에서 HP 50 회복' },
+  missile3: { name:'유도탄',    slot:'missile3', max:3, desc:'유도탄 3발을 0.4초 간격으로 · 각 4d' },
+  bomb:     { name:'폭탄',      slot:'bomb',     max:3, desc:'화면의 모든 적에게 4d · 적 탄도 전부 지움' },
+  nuke:     { name:'원자폭탄',  slot:'nuke',     max:1,
+              desc:'화면 한가운데에 투하 — 1초 뒤 모든 적에게 12d(보스는 전체 HP 의 30%) · 적 탄 전부 지움 · 2초 동안 새 적 없음, 남은 적도 못 쏨' }
 };
 
-/* 수리 — 들고 다니는 아이템이 아니라 상점에서 누르면 그 자리에서 낫는 서비스다 */
-const HEALS = {
-  healS: { name:'수리 (소)', amount:10, cost:5 },
-  healM: { name:'수리 (중)', amount:30, cost:10 },
-  healL: { name:'수리 (대)', amount:60, cost:17 }
-};
-
-// 버튼 자리 순서 — 화면 맨 위 줄에 이 순서로 놓인다
+// 버튼 자리 순서 — 화면 맨 위 줄에 이 순서로 놓인다 (1 수리 · 2 유도탄 · 3 폭탄 · 4 원자폭탄 · 5 특수)
 const SLOTS = [
-  { key:'refuel',   label:'급유',  icon:'＋', hot:'1' },
-  { key:'bomb',     label:'폭탄',  icon:'◉', hot:'2' },
-  { key:'missile1', label:'유도1', icon:'▲', hot:'3' },
-  { key:'missile3', label:'유도3', icon:'⋀', hot:'4' },
-  { key:'special',  label:'특수',  icon:'★', hot:'5' }
+  { key:'refuel',   label:'수리',   icon:'＋', hot:'1' },
+  { key:'missile3', label:'유도탄', icon:'⋀', hot:'2' },
+  { key:'bomb',     label:'폭탄',   icon:'◉', hot:'3' },
+  { key:'nuke',     label:'원폭',   icon:'☢', hot:'4' },
+  { key:'special',  label:'특수',   icon:'★', hot:'5' }
 ];
 
 /* ==========================================================================
@@ -646,25 +681,25 @@ const SHIPS = {
               desc:'특수기능이 없는 대신 가까운 동전을 자석처럼 끌어옵니다 (200px 안, 가까울수록 빠르게).' },
   b52:      { name:'B52',        tex:'shipB2',   hp:100, speedMul:1.00, cost:1800, discount:0,
               special:'bomb',
-              desc:'특수기능이 폭탄입니다 — 2번(폭탄)을 눌러도 5번(특수)을 눌러도 폭탄이 터집니다. PvP 에서도 한 판에 한 번 씁니다.' }
+              desc:'특수기능이 폭탄입니다 — 3번(폭탄)을 눌러도 5번(특수)을 눌러도 폭탄이 터집니다. PvP 에서도 한 판에 한 번 씁니다.' }
 };
 
 /* 기체 특수기능 — 다 썼을 때(0개)만 웨이브 시작 때 1개 공짜로 채워지고(아래 rechargeSpecial),
-   상점에서 더 살 수 있다. */
+   상점에서 더 살 수 있다. 값은 표의 cost 가 아니라 itemPrice('special', …) 로 모두 같다(2026-12-07). */
 const SPECIALS = {
-  laser:   { name:'레이저포',  icon:'≣', cost:200, max:3,
+  laser:   { name:'레이저포',  icon:'≣', max:3,
              desc:'10초간 앞으로 레이저를 쏩니다. 기체를 움직이면 줄처럼 출렁입니다 · 초당 7d' },
-  stealth: { name:'스텔스',    icon:'◌', cost:200, max:3,
+  stealth: { name:'스텔스',    icon:'◌', max:3,
              desc:'10초간 모습을 감추고 무적이 됩니다 · 끝나기 2초 전부터 깜빡입니다' },
-  support: { name:'지원 요청', icon:'✚', cost:250, max:3,
+  support: { name:'지원 요청', icon:'✚', max:3,
              desc:'폭격기 3대가 앞을 막아 주고 같이 싸웁니다 · 공격 1d · 각 2번 맞으면 터집니다' },
-  emp:     { name:'EMP',       icon:'⌁', cost:250, max:3,
+  emp:     { name:'EMP',       icon:'⌁', max:3,
              desc:'10초간 모든 적이 총을 쏘지 못합니다' },
   // B52 — 특수기능 자체가 폭탄이다. 효과는 아이템 폭탄(ITEMS.bomb)과 똑같다(bombBlast 한 함수를 같이 쓴다).
-  //   보유 수는 아이템 폭탄과 따로 센다: 2번은 산 폭탄(inv.bomb), 5번은 특수 폭탄(specials.bomb).
-  //   값은 아이템 폭탄과 같게 두었다 — 더 비싸면 학생들이 그냥 아이템 폭탄만 산다.
-  bomb:    { name:'폭탄 투하', icon:'◉', cost:20,  max:3,
-             desc:'화면의 모든 적에게 10d · 적 탄도 전부 지움 · PvP 에서는 상대 팀 전원에게 피해' }
+  //   보유 수는 아이템 폭탄과 따로 센다: 3번은 산 폭탄(inv.bomb), 5번은 특수 폭탄(specials.bomb).
+  //   값은 다른 특수기능과 같다 — itemPrice("special", …) (2026-12-07).
+  bomb:    { name:'폭탄 투하', icon:'◉', max:3,
+             desc:'화면의 모든 적에게 4d · 적 탄도 전부 지움 · PvP 에서는 상대 팀 전원에게 피해' }
 };
 
 // 기체 특수기능(SPECIALS) 보유 수를 전부 0으로 — 새 특수기능을 더해도 여기 하나만 보면 된다.
@@ -675,9 +710,9 @@ function zeroSpecials(){
 }
 
 // 보호막 — 버튼 없이 자동으로 막아 준다. 겹칠수록 바깥에 고리가 하나씩 붙는다.
+// 값은 겹 수와 무관하게 itemPrice('shield', …) 하나다(2026-12-07).
 const SHIELD = {
   max: 3,
-  costs:  [100, 150, 200],                 // 1겹 → 2겹 → 3겹
   colors: [0xffc247, 0xa8e34a, 0x3ddc97],  // 노랑 → 연두 → 초록
   scales: [0.95, 1.18, 1.41]
 };
@@ -690,7 +725,38 @@ function upgradeCost(key, lv, discount = 0){
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ========================== 화면 오버레이(HTML) ========================== */
+/* ==========================================================================
+   안내 상자 — 2026-12-06 선생님 요청으로 게임 화면 아래 안내문을 모두 지우고,
+   필요한 것만 버튼으로 펼쳐 보게 했다.
+   HELP_CONTROLS : 타이틀 '조작방법' 버튼   HELP_PVP : PvP 입구 'PvP란' 버튼
+   ========================================================================== */
+const HELP_CONTROLS = `
+  <ul>
+    <li><b>이동</b> — <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 또는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.
+      태블릿·휴대폰은 화면을 손가락으로 끌면 기체가 따라옵니다.</li>
+    <li><b>발사</b> — 자동입니다. 피하는 데만 집중하세요.</li>
+    <li><b>아이템</b> — 화면 맨 위 버튼을 누르거나 숫자 키
+      <kbd>1</kbd> 수리 · <kbd>2</kbd> 유도탄 · <kbd>3</kbd> 폭탄 · <kbd>4</kbd> 원자폭탄 · <kbd>5</kbd> 기체 특수기능.
+      아이템은 <b>한 웨이브에 최대 개수만큼만</b> 쓸 수 있습니다(다 쓰면 다음 웨이브까지 못 삽니다).</li>
+    <li><b>멈춤</b> — <kbd>Space</kbd> 또는 아이템 줄 아래 오른쪽의 멈춤 버튼. 멈춘 화면에서 상점·PvP 로 갈 수 있고, 그때 저장됩니다.</li>
+    <li><b>동전</b> — 적을 잡으면 떨어집니다. <b>주워야</b> 포인트가 됩니다.
+      가끔 동전 대신 <b>아이템</b>이 떨어지니 놓치지 마세요.</li>
+    <li><b>퀴즈</b> — 웨이브를 정리하면 나옵니다. 맞히면 포인트, 퀴즈 화면에서는 숫자 키로 보기를 고릅니다.</li>
+  </ul>`;
+
+const HELP_PVP = `
+  <ul>
+    <li><b>PvP 대전</b>은 친구들과 <b>블루팀 · 레드팀</b>으로 나뉘어 겨루는 대결입니다. 선생님이 방을 열고 팀을 정해 줍니다.</li>
+    <li>선생님께 받은 <b>네 자리 번호</b>로 <b>방 들어가기</b>를 누르고 기다리면 경기가 시작됩니다.</li>
+    <li>화면은 언제나 <b>우리 팀이 아래, 상대 팀이 위</b>입니다. 3초를 센 뒤 시작하고, 세는 동안은 아무도 다치지 않습니다.</li>
+    <li><b>팀라이프</b> — 상대 팀 목숨을 먼저 다 없애면 승리. <b>타임어택</b> — 정한 시간 동안 더 많이 격추한 팀이 승리.</li>
+    <li>격추되면 팀 목숨이 하나 줄고 4초 뒤 다시 나옵니다.</li>
+    <li>아이템은 쓰지 않습니다. <b>기체 특수기능</b>만 한 판에 한 번(<kbd>5</kbd>) 쓸 수 있고, 업그레이드와 보호막은 그대로 쓰입니다.</li>
+    <li>경기가 끝나면 <b>진 팀도 포인트</b>를 받습니다. 접전일수록 많이 받고, 매너 있게 인사하면 <b>보너스 카드</b>를 받을 수도 있어요.</li>
+  </ul>`;
+
 const ui = {
+  pvpHelpOpen: false,     // PvP 입구 'PvP란' 상자를 펼쳐 두었는지 (다시 그려도 유지)
   el: document.getElementById('overlay'),
   scoreEl: document.getElementById('hud-score'),
   waveEl: document.getElementById('hud-wave'),
@@ -717,9 +783,18 @@ const ui = {
   // 게임의 조작키(WASD · 1~5 · Shift …)를 켜고 끈다.
   // 켜 둔 채로 두면 Phaser 가 그 키들을 가로채(preventDefault) 이름·비밀번호 칸에
   // 글자가 아예 안 들어간다 — 실제로 비밀번호를 못 치는 사고가 있었다.
+  //
+  // ★ 끌 때도 켤 때도 resetKeys() 로 '눌린 상태' 를 지운다 (2026-12-07, 선생님이 겪은 버그).
+  //   꺼 둔 동안(퀴즈·상점·멈춤 화면) 키에서 손을 떼면 Phaser 가 그 keyup 을 버린다.
+  //   그러면 화면이 닫히고 다시 켜졌을 때 그 키가 '아직 눌린 것' 으로 남아 기체가 한쪽으로 끝없이 갔다 —
+  //   웨이브가 끝나는 순간 ← 나 ↙ 를 누르고 있었으면 그대로 굳었고, 같은 키를 다시 눌렀다 떼야 풀렸다.
+  //   켤 때는 꺼 둔 동안 쌓인 키 입력 대기열(manager.queue)도 버린다 — 멈춤 화면에서 Space 로 계속하면
+  //   그 Space 가 대기열에 남아 있다가 다음 프레임에 다시 '멈춤' 을 눌러 버렸다.
   gameKeys(on){
     const kb = this.phaserKeys;
     if(!kb) return;
+    kb.resetKeys();
+    if(on && kb.manager && Array.isArray(kb.manager.queue)) kb.manager.queue.length = 0;
     kb.enabled = on;
     if(on) kb.enableGlobalCapture(); else kb.disableGlobalCapture();
   },
@@ -829,12 +904,17 @@ const ui = {
         <div class="subbtns"><button class="btn ghost sm" id="btn-ptitle">그만하고 처음 화면으로</button></div>
       </div>`);
     const r = document.getElementById('btn-resume');
-    r.focus();
+    // 계속하기 버튼에 포커스를 주지 않는다 — 스페이스로 멈췄을 때 그 스페이스를 떼는 순간(keyup)
+    // 포커스된 버튼이 눌려 바로 다시 시작돼 버린다. 키는 아래 bindKeys 로 받는다.
     r.onclick = () => { this.hide(); h.resume(); };
     document.getElementById('btn-pshop').onclick  = () => { this.hide(); h.shop(); };
     document.getElementById('btn-ppvp').onclick   = () => { this.hide(); h.pvp(); };
     document.getElementById('btn-ptitle').onclick = () => { this.hide(); h.title(); };
-    this.bindKeys(e => { if(e.key==='Escape'){ e.preventDefault(); r.click(); } });
+    // Esc · Space · Enter 로 계속하기 (스페이스를 꾹 누르고 있어서 생기는 되풀이 입력은 무시한다)
+    this.bindKeys(e => {
+      if(e.repeat) return;
+      if(e.key === 'Escape' || e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); r.click(); }
+    });
   },
 
   flashItem(slot){
@@ -1001,30 +1081,33 @@ const ui = {
       <div class="resume">
         <span class="rlabel">지난 기록</span>
         <div class="stat-row">
+          <!-- 2026-12-06 선생님 요청 — '최고'(=WAVE 와 같다)·POINT(아래 '보유 포인트' 와 같다)는 뺐다.
+               남은 두 칸은 넓게 써서 큰 SCORE 도 칸 안에 들어온다. -->
           <div class="stat"><div class="label">WAVE</div><div class="value">${d.wave}</div></div>
-          <div class="stat"><div class="label">POINT</div><div class="value">${(d.points||0).toLocaleString()}</div></div>
-          <div class="stat"><div class="label">SCORE</div><div class="value">${(d.score||0).toLocaleString()}</div></div>
-          <div class="stat"><div class="label">최고</div><div class="value">${d.best || d.wave}</div></div>
+          <div class="stat wide"><div class="label">SCORE</div><div class="value">${(d.score||0).toLocaleString()}</div></div>
         </div>
       </div>` : '';
     this.show(`
       <div class="card">
         <span class="tag">MISSION BRIEFING</span>
-        <h2>${esc(s.name)} 조종사, 출격 준비</h2>
+        <div class="headrow">
+          <h2>${esc(s.name)} 조종사, 출격 준비</h2>
+          <button class="helpbtn" id="btn-help" aria-expanded="false">조작방법</button>
+        </div>
+        <div class="helpbox" id="help-box" hidden>${HELP_CONTROLS}</div>
         <p class="sub">목숨은 하나, 대신 HP가 있습니다. 적 탄에 맞으면 그 탄만큼, 적 기체에 부딪히면 그 3배가 깎입니다.
           웨이브를 정리하면 퀴즈가 나오고, 맞히면 포인트를 받습니다. ${CONFIG.bossEvery}의 배수 웨이브에는 보스가 나옵니다.</p>
         ${resume}
         <p class="walletline">보유 포인트 <b>${((d && d.points) || 0).toLocaleString()} P</b></p>
         <button class="btn" id="btn-start">${d ? `웨이브 ${d.wave}부터 이어서 출격` : '출격'}</button>
+        ${d && (d.best || d.wave) > 1
+          ? '<button class="btn ghost pickbtn" id="btn-pick">웨이브 골라서 하기</button>' : ''}
         <div class="subbtns two">
           <button class="btn ghost" id="btn-shop">상점 들르기</button>
           <button class="btn ghost" id="btn-pvp">PvP 대전${s.pvp ? '' : ' <em>(서버 필요)</em>'}</button>
         </div>
-        ${d && (d.best || d.wave) > 1
-          ? '<button class="btn ghost" id="btn-pick">웨이브 골라서 하기</button>' : ''}
         <div class="subbtns">
           <button class="btn ghost sm" id="btn-pw">비밀번호 바꾸기</button>
-          <button class="btn ghost sm" id="btn-name">이름 바꾸기</button>
         </div>
         <p class="savenote">진행 상황은 웨이브가 시작될 때마다 자동으로 저장됩니다 · ${where}</p>
       </div>`);
@@ -1036,7 +1119,8 @@ const ui = {
     document.getElementById('btn-pvp').onclick  = () => { this.hide(); onStart('pvp'); };
     document.getElementById('btn-shop').onclick = () => { this.hide(); onStart('shop'); };
     document.getElementById('btn-pw').onclick = () => { this.hide(); onStart('pw'); };
-    document.getElementById('btn-name').onclick = () => { this.hide(); onStart('name'); };
+    // '이름 바꾸기' 버튼은 2026-12-06 선생님 요청으로 뺐다 (onStart('name') 갈래는 남겨 둔다)
+    this.bindHelp('btn-help', 'help-box');
     this.bindKeys(e => { if(e.key===' '||e.key==='Enter'){ e.preventDefault(); b.click(); } });
   },
 
@@ -1111,7 +1195,11 @@ const ui = {
     this.show(`
       <div class="card">
         <span class="tag">PvP</span>
-        <h2>대전 방</h2>
+        <div class="headrow">
+          <h2>대전 방</h2>
+          <button class="helpbtn" id="btn-pvphelp" aria-expanded="${this.pvpHelpOpen ? 'true' : 'false'}">PvP란</button>
+        </div>
+        <div class="helpbox" id="pvphelp-box"${this.pvpHelpOpen ? '' : ' hidden'}>${HELP_PVP}</div>
         <p class="sub"><b>학생</b>은 선생님이 알려 준 <b>네 자리 번호</b>를 넣고 들어갑니다.
           <b>선생님</b>은 맨 아래 <b>방 만들기</b> 로 들어가 방을 엽니다.</p>
         ${box}
@@ -1129,7 +1217,24 @@ const ui = {
     if(enter){ enter.focus(); enter.onclick = () => h.code(); }
     document.getElementById('btn-back').onclick = () => h.back();
     document.getElementById('btn-teacher').onclick = () => h.teacher();
+    // 이 화면은 1.5초마다 다시 그려질 수 있다 — 펼침 상태를 pvpHelpOpen 에 기억해 두고 되살린다
+    this.bindHelp('btn-pvphelp', 'pvphelp-box', open => { this.pvpHelpOpen = open; });
     this.unbindKeys();
+  },
+
+  // '조작방법'·'PvP란' 같은 안내 버튼 — 누르면 아래 상자가 펼쳐지고, 다시 누르면 접힌다
+  bindHelp(btnId, boxId, onToggle){
+    const btn = document.getElementById(btnId), box = document.getElementById(boxId);
+    if(!btn || !box) return;
+    btn.onclick = () => {
+      const open = box.hidden;               // 지금 접혀 있으면 펼친다
+      box.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.classList.toggle('on', open);
+      if(open){ box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); }
+      if(onToggle) onToggle(open);
+    };
+    if(!box.hidden) btn.classList.add('on');
   },
 
   // 방 번호 넣기 — '방 들어가기' 를 누르면 나온다
@@ -1730,7 +1835,7 @@ const ui = {
       el.querySelectorAll('.choice, .qinput, #qa-go').forEach(b => { b.disabled = true; });
       if(go) go.style.display = 'none';
       reveal(given, ok);
-      const earned = ok ? CONFIG.pointsCorrect : CONFIG.pointsWrong;
+      const earned = ok ? (earn.quiz != null ? earn.quiz : CONFIG.pointsCorrect) : CONFIG.pointsWrong;
       const e = earn;
       // 객관식은 정답 보기가 초록으로 보이니 따로 안 적는다. 나머지는 틀렸을 때 정답을 글로 보여 준다.
       const ansLine = (!ok && type !== 'mc') ? `<span class="qans">정답 — ${esc(quizAnswerText(item))}</span>` : '';
@@ -1936,8 +2041,12 @@ const ui = {
         </div>`;
 
       // --- 아이템 탭 ---
-      const itemRow = (key, held, maxed, cost, name, desc, cls) => {
+      // used = 이번 웨이브에 이미 써 버린 개수. 들고 있는 것 + 쓴 것이 최대치면 이번 웨이브엔 더 못 산다.
+      const itemRow = (key, held, max, used, cost, name, desc, cls) => {
+        const full = held >= max, spent = !full && held + used >= max;
+        const maxed = full || spent;
         const afford = !maxed && s.points >= cost;
+        if(used > 0) desc += ` · <b>이번 웨이브에 ${used}개 씀</b>`;
         return `
           <div class="urow${maxed ? ' maxed' : ''}">
             <span class="uico ${cls}">${held}</span>
@@ -1946,48 +2055,27 @@ const ui = {
               <span class="udesc">${desc}</span>
             </span>
             <button class="buy${afford ? '' : ' no'}" data-i="${key}" ${maxed || !afford ? 'disabled' : ''}>
-              ${maxed ? '가득' : cost.toLocaleString() + ' P'}
+              ${full ? '가득' : spent ? '다음 웨이브에' : cost.toLocaleString() + ' P'}
             </button>
           </div>`;
       };
-      // 수리는 들고 다니지 않고 그 자리에서 회복한다
-      const hurt = s.hp < s.maxHp;
-      const healRows = Object.keys(HEALS).map(k => {
-        const hl = HEALS[k];
-        const afford = s.points >= hl.cost;
-        const can = hurt && afford;
-        return `
-          <div class="urow${hurt ? '' : ' maxed'}">
-            <span class="uico it-repair">＋</span>
-            <span class="uinfo">
-              <strong>${hl.name}</strong>
-              <span class="udesc">그 자리에서 HP ${hl.amount} 회복 · 들고 다니지 않습니다</span>
-              <span class="unow">지금 ${s.hp} / ${s.maxHp}${hurt ? ` → <b>${Math.min(s.maxHp, s.hp + hl.amount)}</b>` : ''}</span>
-            </span>
-            <button class="buy${can ? '' : ' no'}" data-h="${k}" ${can ? '' : 'disabled'}>
-              ${hurt ? hl.cost.toLocaleString() + ' P' : '가득'}
-            </button>
-          </div>`;
-      }).join('');
 
       const itemRows = Object.keys(ITEMS).map(k => {
         const it = ITEMS[k], held = s.inv[k];
-        return itemRow(k, held, held >= it.max, it.cost, it.name,
-                       `${it.desc} · 최대 ${it.max}개`, 'it-' + it.slot);
+        return itemRow(k, held, it.max, s.usedWave[k] || 0, s.prices[k], it.name,
+                       `${it.desc} · 한 웨이브에 최대 ${it.max}개`, 'it-' + it.slot);
       }).join('');
       // 지금 기체의 특수기능도 아이템 탭에서 산다
       let specialRow = '';
       if(s.specialKey){
         const sp = SPECIALS[s.specialKey], held = s.specials[s.specialKey];
-        specialRow = itemRow('__special', held, held >= sp.max, sp.cost,
+        specialRow = itemRow('__special', held, sp.max, s.usedWave.special || 0, s.prices.special,
           `${sp.name} <em class="shipmark">${s.shipName} 전용</em>`,
-          `${sp.desc} · 최대 ${sp.max}개 · 다 쓰면 다음 웨이브에 1개 공짜`, 'it-special');
+          `${sp.desc} · 한 웨이브에 최대 ${sp.max}개 · 다 쓰면 다음 웨이브에 1개 공짜`, 'it-special');
       }
 
-      const shFull = s.shieldStacks >= SHIELD.max;
-      const shCost = shFull ? 0 : SHIELD.costs[s.shieldStacks];
-      const shieldRow = itemRow('__shield', s.shieldStacks, shFull, shCost, '보호막',
-        `다음 피격 1회를 대신 막아 줍니다 · 최대 ${SHIELD.max}겹 (노랑 → 연두 → 초록)`, 'it-shield');
+      const shieldRow = itemRow('__shield', s.shieldStacks, SHIELD.max, s.usedWave.shield || 0, s.prices.shield, '보호막',
+        `다음 피격 1회를 대신 막아 줍니다 · 한 웨이브에 최대 ${SHIELD.max}겹 (노랑 → 연두 → 초록)`, 'it-shield');
 
       // --- 기체 탭 ---
       const shipRows = Object.keys(SHIPS).map(k => {
@@ -2015,7 +2103,9 @@ const ui = {
       }).join('');
 
       const body = tab === 'up' ? rows + spreadRow
-                 : tab === 'item' ? healRows + itemRows + specialRow + shieldRow
+                 : tab === 'item' ? `<p class="shopnote">아이템 값은 <b>격파한 최고 웨이브(${s.cleared})</b>를 따라 오릅니다 ·
+                     한 웨이브에 최대 개수만큼만 쓸 수 있고, 다 쓰면 다음 웨이브(또는 재도전)에 다시 살 수 있습니다.</p>`
+                                    + itemRows + specialRow + shieldRow
                  : shipRows;
 
       this.show(`
@@ -2047,9 +2137,6 @@ const ui = {
           else                                 h.buyItem(b.dataset.i);
           render();
         };
-      });
-      this.el.querySelectorAll('.buy[data-h]').forEach(b => {
-        b.onclick = () => { if(!b.disabled){ h.buyHeal(b.dataset.h); render(); } };
       });
       this.el.querySelectorAll('.buy[data-s]').forEach(b => {
         b.onclick = () => {
@@ -2127,7 +2214,9 @@ const ui = {
           <div class="devbody">
             ${grp('포인트', btn('points','+1,000 P',1000) + btn('points','+10,000 P',10000) + btn('points','0 으로',-1))}
             ${grp('아이템', btn('fillItems','전부 가득') + btn('clearItems','전부 비우기') +
-                            btn('shield','보호막 3겹',3) + btn('shield','보호막 0',0))}
+                            btn('shield','보호막 3겹',3) + btn('shield','보호막 0',0) +
+                            btn('dropItem','아이템 떨어뜨려 보기') + btn('nukeTest','원자폭탄 터뜨려 보기') +
+                            btn('usedReset','이번 웨이브 구매 제한 풀기'))}
             ${grp('기체 성능', btn('maxUp','업그레이드 전부 최대') + btn('resetUp','전부 초기화'))}
             ${grp('HP', btn('hp','가득',1) + btn('hp','절반',0.5) + btn('hp','1 만 남기기',0) +
                         btn('god','무적 ' + (s.god ? '끄기' : '켜기'), '', s.god))}
@@ -2438,6 +2527,51 @@ function buildTextures(scene){
   });
   g.generateTexture('bomb',26,26);
 
+  // 떨어지는 아이템 5종 (2026-12-06) — 동전 대신 가끔 나온다. 'drop_' + 아이템 이름
+  chip(COL.good, () => {    // + — 공중급유
+    g.fillStyle(0x04231a,1); g.fillRect(11,6,4,14); g.fillRect(6,11,14,4);
+  });
+  g.generateTexture('drop_refuel',26,26);
+  chip(COL.red, () => {     // ● — 폭탄
+    g.fillStyle(0x2b0606,1); g.fillCircle(13,15,6);
+    g.fillRect(12,5,2,5); g.fillRect(14,4,4,2);
+  });
+  g.generateTexture('drop_bomb',26,26);
+  chip(COL.violet, () => {  // ▲▲▲ — 유도탄
+    g.fillStyle(0x1a0733,1);
+    [6,13,20].forEach(cx => g.fillPoints([{x:cx,y:7},{x:cx+3,y:16},{x:cx-3,y:16}], true));
+    g.fillRect(5,17,16,2);
+  });
+  g.generateTexture('drop_missile3',26,26);
+  chip(COL.amber, () => {   // ◯ — 보호막
+    g.lineStyle(3,0x2b1a00,1); g.strokeCircle(13,13,6.5);
+    g.fillStyle(0x2b1a00,1); g.fillCircle(13,13,2);
+  });
+  g.generateTexture('drop_shield',26,26);
+
+  // 원자폭탄 (2026-12-07) — 뚱뚱한 몸통 + 꼬리날개. 위가 머리로 그리고 떨어질 때 180° 돌린다.
+  g.clear();
+  g.fillStyle(0x3d4a5c,1); g.fillRect(14,2,4,8); g.fillRect(6,2,20,4);           // 꼬리날개
+  g.fillStyle(0x6b7d95,1); g.fillEllipse(16,26,22,38);                            // 몸통
+  g.fillStyle(0x8fa2bb,1); g.fillEllipse(12,22,6,20);                             // 반짝임
+  g.fillStyle(COL.amber,1); g.fillRect(6,24,20,4);                                // 노란 띠
+  g.fillStyle(0x2b1a00,1); g.fillCircle(16,26,1.6);
+  g.generateTexture('nuke',32,46);
+  // 버섯구름 기둥 — 아래가 넓고 위로 갈수록 가늘다 (origin 아래 가운데)
+  g.clear();
+  g.fillStyle(0xff9a3d,.85); g.fillPoints([{x:14,y:0},{x:46,y:0},{x:60,y:200},{x:0,y:200}], true);
+  g.fillStyle(0xffe08a,.9);  g.fillPoints([{x:22,y:0},{x:38,y:0},{x:44,y:200},{x:16,y:200}], true);
+  g.generateTexture('nukeStem',60,200);
+  // 버섯구름 머리 — 뭉게뭉게 겹친 원
+  g.clear();
+  g.fillStyle(0xd9542b,.9);
+  [[40,70,34],[80,52,42],[120,52,42],[160,70,34],[100,82,40]].forEach(([x,y,r]) => g.fillCircle(x,y,r));
+  g.fillStyle(0xff9a3d,.95);
+  [[52,62,28],[86,44,34],[118,44,34],[150,62,28],[100,70,32]].forEach(([x,y,r]) => g.fillCircle(x,y,r));
+  g.fillStyle(0xffe9a8,1);
+  [[90,40,20],[112,40,20],[100,56,22]].forEach(([x,y,r]) => g.fillCircle(x,y,r));
+  g.generateTexture('nukeCap',200,120);
+
   // 동전 — 적을 잡으면 떨어지는 포인트
   const coin = (size, face, edge, shine) => {
     const r = size / 2;
@@ -2490,7 +2624,7 @@ const ENEMY = {
    체력만 느는 게 아니라 아래처럼 패턴이 하나씩 추가된다. */
 const BOSS = {
   dmg:8, pts:100, score:2500,
-  hpBase: 220, hpPerTier: 500,      // 체력: 1단계 220, 단계마다 +500
+  hpBase: 600, hpPerTier: 1600,     // 체력: 1단계 600, 단계마다 +1600 (2026-12-07 선생님 결정 — 보통 학생 30초 남짓)
   fireBase: 1500, firePerTier: -150, fireMin: 600,   // 사격 간격(ms) — 단계마다 빨라진다
   fanBase: 7, fanPerTier: 2,        // 부채꼴 탄 수
   moveBase: 2600, movePerTier: -300, moveMin: 1000,  // 좌우 왕복 시간(ms)
@@ -2571,6 +2705,10 @@ class GameScene extends Phaser.Scene {
         () => this.useItem(sl.key));
     });
     this.input.keyboard.on('keydown-X', () => this.useItem('bomb'));
+    // 스페이스 = 멈춤 버튼 (2026-12-07). 멈춘 화면에서는 Space · Esc · Enter 로 계속한다.
+    this.input.keyboard.on('keydown-SPACE', e => { if(!(e && e.repeat)) this.pauseGame(); });
+    // 창을 벗어났다 돌아왔을 때도 눌린 상태를 지운다 (위 gameKeys 와 같은 이유)
+    window.addEventListener('blur', () => this.input.keyboard.resetKeys());
     this.input.keyboard.on('keydown-SHIFT', () => this.useItem('bomb'));
     ui.bindItems(slot => this.useItem(slot));
     ui.buildPauseBtn(() => this.pauseGame());
@@ -2896,6 +3034,18 @@ class GameScene extends Phaser.Scene {
       case 'shield':
         this.shieldStacks = Phaser.Math.Clamp(n, 0, SHIELD.max);
         this.refreshItems(); break;
+      case 'nukeTest':     // 패널을 닫고 바로 원자폭탄을 써 본다 (하나 넣어 주고)
+        if(this.state !== 'dev' || this.devPrevState !== 'playing'){ ui.toast('전투 중에만 써 볼 수 있습니다'); break; }
+        this.inv.nuke = Math.max(this.inv.nuke, 1);
+        ui.hide();
+        this.resumeFromDev();
+        this.useItem('nuke');
+        return true;
+      case 'usedReset':
+        this.resetUsedWave(); ui.toast('이번 웨이브 구매 제한을 풀었습니다'); break;
+      case 'dropItem':     // 기체 위쪽에 아이템 하나를 떨어뜨린다 (꽉 찬 것은 빼고 무작위)
+        if(!this.dropItem(this.player.x, Math.max(160, this.player.y - 220))) ui.toast('아이템이 전부 꽉 찼습니다');
+        break;
       case 'maxUp':
         Object.keys(UPGRADES).forEach(k => { this.up[k] = UPGRADES[k].max; });
         this.hp = this.maxHp;
@@ -2950,7 +3100,7 @@ class GameScene extends Phaser.Scene {
         // 유형별 보기 문제를 그 자리에서 풀어 본다 — 포인트는 안 주고, 끝나면 패널로 돌아온다
         const item = QUIZ_SAMPLES[arg];
         if(!item) break;
-        ui.quiz(this.wave || 1, item, { wave: 0, total: this.points }, () => this.openDev());
+        ui.quiz(this.wave || 1, item, { wave: 0, total: this.points, quiz: quizPoints(this.wave || 1) }, () => this.openDev());
         return true;
       }
       case 'quizPeek': {
@@ -3126,7 +3276,11 @@ class GameScene extends Phaser.Scene {
     this.laserUntil = 0; this.stealthUntil = 0; this.empUntil = 0;
     this.xTrail = [];
     this.hp = this.maxHp;
-    this.inv = { refuel:0, bomb:1, missile1:0, missile3:0 };
+    this.inv = { refuel:0, missile3:0, bomb:1, nuke:0 };
+    this.usedWave = {};            // 이번 웨이브에 써 버린 아이템 수 (상점 구매 제한 — resetUsedWave 참고)
+    this.cleared = 0;              // 격파한(퀴즈까지 지나간) 가장 높은 웨이브 — 아이템 값의 기준
+    this.nukeCalmUntil = 0;        // 원자폭탄이 터진 뒤 적이 안 나오고 못 쏘는 시각
+    this.nukeFalling = false;      // 원자폭탄이 떨어지는 중인가 (한 번에 하나만)
     this.shieldStacks = 0;
     this.invuln = 0; this.fireCd = 0;
     this.correct = 0; this.asked = 0;
@@ -3153,6 +3307,13 @@ class GameScene extends Phaser.Scene {
   get moveSpeed(){ return CONFIG.moveSpeed * this.shipDef.speedMul; }
   get specialKey(){ return this.shipDef.special; }
   get specialStock(){ return this.specialKey ? this.specials[this.specialKey] : 0; }
+  // 지금 상점 값 — 격파한 최고 웨이브(cleared)의 MaxP 로 정해진다. 어디에도 저장하지 않는다.
+  get prices(){
+    const c = this.cleared | 0;
+    const out = { shield: itemPrice('shield', c), special: itemPrice('special', c) };
+    Object.keys(ITEMS).forEach(k => { out[k] = itemPrice(k, c); });
+    return out;
+  }
 
   /* ========== PvP — 1단계: 방 만들기와 대기실 ==========
      경기 자체는 아직 없다. 여기서는 방을 열고, 들어가고, 팀을 정하는 것까지만 한다.
@@ -4329,6 +4490,7 @@ class GameScene extends Phaser.Scene {
       pw: this.playerPw,
       wave: Math.max(1, waveToStart | 0),
       best: Math.max(this.best | 0, waveToStart | 0, 1),
+      cleared: this.cleared | 0,
       points: this.points, score: this.score,
       ship: this.ship,
       owned: Object.assign({}, this.owned),
@@ -4355,6 +4517,8 @@ class GameScene extends Phaser.Scene {
     this.wave = Math.max(1, d.wave | 0);
     // 최고 기록이 없는 옛 저장은 그때 하던 웨이브를 최고로 본다
     this.best = Math.max(d.best | 0, this.wave);
+    // 격파한 최고 웨이브 — 옛 저장에는 없으므로 '도달한 최고 - 1' 로 본다
+    this.cleared = Math.max(0, typeof d.cleared === 'number' ? d.cleared | 0 : this.best - 1);
     this.points = Math.max(0, d.points | 0);
     this.score  = Math.max(0, d.score | 0);
     if(d.owned) Object.keys(d.owned).forEach(k => { if(SHIPS[k] && d.owned[k]) this.owned[k] = true; });
@@ -4424,8 +4588,8 @@ class GameScene extends Phaser.Scene {
   // 버튼 줄과 보호막 고리를 지금 상태에 맞춘다
   refreshItems(){
     const counts = {
-      refuel: this.inv.refuel, bomb: this.inv.bomb,
-      missile1: this.inv.missile1, missile3: this.inv.missile3,
+      refuel: this.inv.refuel, missile3: this.inv.missile3,
+      bomb: this.inv.bomb, nuke: this.inv.nuke,
       special: this.specialStock
     };
     const sp = this.specialKey ? SPECIALS[this.specialKey] : null;
@@ -4447,6 +4611,8 @@ class GameScene extends Phaser.Scene {
     this.wave = n;
     this.best = Math.max(this.best | 0, n);
     this.wavePoints = 0;
+    this.resetUsedWave();          // 새 웨이브·재도전 — 아이템 구매 제한이 풀린다
+    this.nukeCalmUntil = 0;
     ui.setWave(n);
     // 저장 지점 ① — 첫 출격·상점을 닫고 다음 웨이브·격추 후 재도전이 모두 여기를 지나간다.
     this.autoSave(n);
@@ -4467,6 +4633,8 @@ class GameScene extends Phaser.Scene {
     this.toSpawn = isBoss
       ? Math.round(CONFIG.waveBase * CONFIG.wavePct * n * CONFIG.bossWaveMobPct)
       : Math.max(1, Math.round(CONFIG.waveBase * CONFIG.wavePct * n * CONFIG.waveLenMul));
+    this.planCoins(n, this.toSpawn, isBoss);   // 이번 웨이브 동전을 모두 합치면 MaxP 가 되게 나눠 둔다
+    this.planItemDrop(n, isBoss);              // 이번 웨이브에 아이템이 떨어질지
     if(this.spawnTimer) this.spawnTimer.remove();
     this.spawnTimer = this.time.addEvent({
       delay: Math.max(300, 880 - n * 55), loop:true, callback:() => this.spawnEnemy(n)
@@ -4476,6 +4644,85 @@ class GameScene extends Phaser.Scene {
       this.bossPending = true;               // 보스가 나오기 전에 웨이브가 끝났다고 판정되지 않게
       this.bossSpawnTimer = this.time.delayedCall(900, () => this.spawnBoss(n));
     }
+  }
+
+  // 아이템 드롭 — 이번 웨이브에 아이템이 나올지, 나온다면 몇 번째 동전 대신 나올지 정한다.
+  // itemDropAt = 0 이면 이번 웨이브엔 안 나온다. 동전이 떨어질 때마다 coinCount 를 세다가
+  // 그 번호가 되면 동전 대신 아이템을 떨어뜨린다 (killEnemy).
+  // 2026-12-07 — 아이템은 동전 '대신' 이 아니라 동전과 **같이** 떨어진다(그래야 MaxP 를 다 벌 수 있다).
+  //   보스 웨이브는 보스가 터질 때 같이 떨어진다.
+  planItemDrop(n, boss){
+    this.itemDropAt = 0;
+    if(Math.random() >= CONFIG.itemDropChance) return;
+    if(boss){ this.itemDropAt = -1; return; }      // -1 = 보스가 죽을 때
+    const coins = Math.max(1, Math.floor(this.coinTotal * CONFIG.itemDropSpan));
+    this.itemDropAt = Phaser.Math.Between(1, coins);
+  }
+
+  /* ---------- 격추 포인트 — 한 웨이브의 동전을 모두 합치면 MaxP (2026-12-07) ----------
+     동전 수 = 적 수 × dropRate. 어느 적이 동전을 떨어뜨릴지는 '남은 동전 ÷ 남은 적' 확률로 고른다 —
+     그러면 적을 모두 잡았을 때 동전이 정확히 그 수만큼 나온다(무작위인데도 합계가 맞는다).
+     값은 MaxP 를 동전 수로 고르게 나눈다(나머지는 앞쪽 동전에 1씩). 놓친 동전·놓친 적만큼 덜 번다.
+     보스 웨이브는 잡졸이 없고 보스 동전 하나가 MaxP 다(소환된 졸몹은 동전을 떨어뜨리지 않는다). */
+  planCoins(n, mobs, boss){
+    this.waveMaxP = maxPOf(n);
+    this.mobLeft = boss ? 0 : mobs;                 // 아직 잡히거나 빠져나가지 않은 잡졸 수
+    this.coinTotal = boss || mobs <= 0 ? 0
+      : Phaser.Math.Clamp(Math.round(mobs * CONFIG.dropRate), 1, mobs);
+    this.coinLeft = this.coinTotal;
+    this.coinIdx = 0;                               // 지금까지 떨어뜨린 동전 수
+  }
+  // 다음 동전의 값 — i 번째 동전 = floor((i+1)·MaxP/C) − floor(i·MaxP/C) → 모두 합치면 정확히 MaxP
+  nextCoinValue(){
+    const C = this.coinTotal, M = this.waveMaxP, i = this.coinIdx++;
+    return Math.floor((i + 1) * M / C) - Math.floor(i * M / C);
+  }
+  // 잡졸 하나가 사라질 때(잡혔든 화면 밖으로 빠져나갔든) 한 번 부른다. 동전을 떨어뜨릴 차례면 값을 돌려준다.
+  coinTurn(killed){
+    if(this.mobLeft <= 0) return 0;
+    const drop = killed && this.coinLeft > 0 && Math.random() < this.coinLeft / this.mobLeft;
+    this.mobLeft--;
+    if(drop){ this.coinLeft--; return this.nextCoinValue(); }
+    // 빠져나간 적 몫 — 남은 적보다 남은 동전이 많아지면 그만큼은 못 번다
+    if(this.coinLeft > this.mobLeft){ this.coinLeft = this.mobLeft; this.coinIdx = this.coinTotal - this.coinLeft; }
+    return 0;
+  }
+
+  // 아이템을 쓴 수 — 한 웨이브에 최대 개수(ITEMS[].max · SPECIALS[].max · SHIELD.max)까지만 쓰게 한다.
+  // 들고 있는 것 + 이번 웨이브에 쓴 것 = 최대치면 상점에서 더 못 산다. 새 웨이브·재도전·웨이브를 깬 뒤(상점)에 풀린다.
+  resetUsedWave(){ this.usedWave = {}; }
+  markUsed(kind){ this.usedWave[kind] = (this.usedWave[kind] || 0) + 1; this.saveDirty = true; }
+  canBuyMore(kind, held, max){ return held + (this.usedWave[kind] || 0) < max; }
+
+  // 아이템 하나를 떨어뜨린다. 이미 꽉 찬 아이템은 고르지 않는다 — 다 꽉 찼으면 false (그냥 동전)
+  dropItem(x, y){
+    const room = CONFIG.itemDropKinds.filter(k =>
+      k === 'shield' ? this.shieldStacks < SHIELD.max : this.inv[k] < ITEMS[k].max);
+    if(!room.length) return false;
+    const kind = Phaser.Utils.Array.GetRandom(room);
+    const it = this.pickups.create(x, y, 'drop_' + kind).setDepth(3);
+    it.setData('kind', 'item');
+    it.setData('item', kind);
+    it.setVelocityY(CONFIG.coinSpeed);
+    it.setVelocityX(Phaser.Math.Between(-35, 35));
+    // 동전과 구별되게 — 빙글 돌지 않고 커졌다 작아졌다 하며 반짝인다
+    this.tweens.add({ targets:it, scale:{ from:1, to:1.25 }, duration:420, yoyo:true, repeat:-1, ease:'Sine.easeInOut' });
+    return true;
+  }
+
+  // 떨어진 아이템을 주웠을 때 — 보유 수를 늘리고 버튼 줄을 갱신한다
+  grabItem(kind){
+    if(kind === 'shield'){
+      if(this.shieldStacks >= SHIELD.max) return;
+      this.shieldStacks++;
+    } else {
+      if(!ITEMS[kind] || this.inv[kind] >= ITEMS[kind].max) return;
+      this.inv[kind]++;
+    }
+    this.refreshItems();
+    if(kind !== 'shield') ui.flashItem(ITEMS[kind].slot);   // 받은 버튼이 반짝인다
+    ui.toast((kind === 'shield' ? '보호막' : ITEMS[kind].name) + ' 획득!');
+    this.saveDirty = true;
   }
 
   // 이 웨이브에서 처음 등장하는 기종이 있으면 그 이름을 돌려준다 (5의 배수 + 1 웨이브)
@@ -4499,16 +4746,19 @@ class GameScene extends Phaser.Scene {
     ui.showPauseBtn(false);
     if(this.spawnTimer) this.spawnTimer.remove();
     this.ebullets.clear(true, true);
+    this.cleared = Math.max(this.cleared | 0, this.wave);   // 아이템 값의 기준이 되는 '격파한 최고 웨이브'
+    this.resetUsedWave();                                    // 지금 상점은 다음 웨이브를 위한 것 — 제한을 푼다
     this.time.delayedCall(650, () => {
       if(this.state !== 'gate') return;
       this.physics.world.pause();
       this.trail.stop();
       const item = this.drawQuestion();
       this.asked++;
-      const earn = { wave: this.wavePoints, total: this.points };
+      const quizPts = quizPoints(this.wave);                  // 이 웨이브 퀴즈 정답 포인트 (MaxP × 0.5, 최소 100)
+      const earn = { wave: this.wavePoints, total: this.points, quiz: quizPts };
       ui.quiz(this.wave, item, earn, ok => {
         if(ok){
-          this.correct++; this.addScore(500); this.addPoints(CONFIG.pointsCorrect);
+          this.correct++; this.addScore(500); this.addPoints(quizPts);
           // 맞힌 문제는 전체 은행을 다 풀기 전까지 다시 안 나오게 번호를 적어 둔다 (drawQuestion 참고)
           const qi = QUIZ_BANK.indexOf(item);
           if(qi >= 0) this.quizCorrect.add(qi);
@@ -4527,12 +4777,12 @@ class GameScene extends Phaser.Scene {
       hp: this.hp, maxHp: this.maxHp,
       ship: this.ship, shipName: this.shipDef.name, owned: this.owned,
       upBy: this.upBy, specials: this.specials, specialKey: this.specialKey,
-      discount: this.shipDef.discount
+      discount: this.shipDef.discount,
+      prices: this.prices, usedWave: this.usedWave, cleared: this.cleared | 0
     }), {
       buy: key => this.buyUpgrade(key),
       buySpread: v => this.buySpread(v),
       buyItem: key => this.buyItem(key),
-      buyHeal: key => this.buyHeal(key),
       buyShield: () => this.buyShield(),
       buySpecial: () => this.buySpecial(),
       buyShip: key => this.buyShip(key),
@@ -4558,9 +4808,10 @@ class GameScene extends Phaser.Scene {
 
   buyItem(key){
     const it = ITEMS[key];
-    if(!it || this.inv[key] >= it.max) return false;
-    if(this.points < it.cost) return false;
-    this.points -= it.cost;
+    if(!it || !this.canBuyMore(key, this.inv[key], it.max)) return false;
+    const cost = itemPrice(key, this.cleared);
+    if(this.points < cost) return false;
+    this.points -= cost;
     this.inv[key]++;
     ui.setPoint(this.points);
     this.refreshItems();
@@ -4594,9 +4845,10 @@ class GameScene extends Phaser.Scene {
     const k = this.specialKey;
     if(!k) return false;
     const sp = SPECIALS[k];
-    if(this.specials[k] >= sp.max) return false;
-    if(this.points < sp.cost) return false;
-    this.points -= sp.cost;
+    if(!this.canBuyMore('special', this.specials[k], sp.max)) return false;
+    const cost = itemPrice('special', this.cleared);
+    if(this.points < cost) return false;
+    this.points -= cost;
     this.specials[k]++;
     ui.setPoint(this.points);
     this.refreshItems();
@@ -4604,8 +4856,8 @@ class GameScene extends Phaser.Scene {
   }
 
   buyShield(){
-    if(this.shieldStacks >= SHIELD.max) return false;
-    const cost = SHIELD.costs[this.shieldStacks];
+    if(!this.canBuyMore('shield', this.shieldStacks, SHIELD.max)) return false;
+    const cost = itemPrice('shield', this.cleared);
     if(this.points < cost) return false;
     this.points -= cost;
     this.shieldStacks++;
@@ -4665,6 +4917,7 @@ class GameScene extends Phaser.Scene {
 
   spawnEnemy(n){
     if(this.state !== 'playing') return;
+    if(this.time.now < this.nukeCalmUntil) return;   // 원자폭탄 직후 — 잠깐 아무도 안 나온다
     if(this.toSpawn <= 0){ if(this.spawnTimer) this.spawnTimer.remove(); return; }
     this.toSpawn--;
     const type = this.pickType(n);
@@ -4710,8 +4963,8 @@ class GameScene extends Phaser.Scene {
     const b = this.enemies.create(W/2, -110, 'boss').setDepth(2);
     b.body.setSize(150, 96).setOffset(25, 34);
     b.setData('type','boss'); b.setData('hp', hp); b.setData('max', hp);
-    // 이미 넘어선 웨이브를 골라서 다시 하는 중이면 보스 동전을 CONFIG.replayBossPts 배만 준다
-    const pts = Math.max(1, Math.round(BOSS.pts * tier * (this.replay ? CONFIG.replayBossPts : 1)));
+    // 보스 동전 = 그 웨이브의 MaxP (2026-12-07). 이미 넘어선 웨이브를 다시 하는 중이면 CONFIG.replayBossPts 배만.
+    const pts = Math.max(1, Math.round(maxPOf(n) * (this.replay ? CONFIG.replayBossPts : 1)));
     b.setData('score', BOSS.score * tier); b.setData('pts', pts);
     b.setData('color', COL.crimson); b.setData('tier', tier);
     b.setVelocityY(0);
@@ -4746,6 +4999,7 @@ class GameScene extends Phaser.Scene {
   bossSummon(n){
     const b = this.boss;
     if(!b || !b.active || this.state !== 'playing') return;
+    if(this.time.now < this.nukeCalmUntil) return;   // 원자폭탄 직후에는 부르지 못한다
     if(Math.random() > BOSS.summonChance) return;
     const tier = b.getData('tier') || 1;
     const howMany = Phaser.Math.Between(BOSS.summonMin(tier), BOSS.summonMax(tier));
@@ -4758,7 +5012,8 @@ class GameScene extends Phaser.Scene {
       e.body.setSize(cfg.body[0], cfg.body[1]).setOffset(cfg.body[2], cfg.body[3]);
       e.setData('type', type);
       e.setData('hp', Math.round(cfg.hp * (1 + (n - 1) * CONFIG.enemyHpPerWave)));
-      e.setData('score', cfg.score); e.setData('pts', cfg.pts); e.setData('color', cfg.color);
+      e.setData('score', cfg.score); e.setData('pts', 0); e.setData('color', cfg.color);
+      e.setData('summon', true);     // 보스가 부른 졸몹 — 동전 없음 (보스 웨이브의 MaxP 는 보스 동전 하나)
       e.setData('cd', Phaser.Math.Between(600, 1600));
       e.setVelocityY(cfg.speed);
       if(type === 'weaver'){
@@ -4772,6 +5027,7 @@ class GameScene extends Phaser.Scene {
   bossFire(n, tier){
     const b = this.boss;
     if(!b || !b.active || this.state !== 'playing') return;
+    if(this.time.now < this.nukeCalmUntil) return;   // 원자폭탄 직후에는 보스도 못 쏜다
     this.bossShotIdx = (this.bossShotIdx || 0) + 1;
     // 3단계부터는 패턴이 셋(부채꼴 → 조준 연사 → 나선), 그 전에는 둘
     const modes = tier >= BOSS.spiralFrom ? 3 : 2;
@@ -4868,27 +5124,24 @@ class GameScene extends Phaser.Scene {
   /* ---------- 아이템 사용 ---------- */
   useItem(slot){
     // 경기(PvP)에서는 기체 특수기능만, 한 판에 한 번 쓸 수 있다
-    // B52 는 특수기능이 폭탄이라 2번(폭탄)을 눌러도 같은 한 번을 쓴다
+    // B52 는 특수기능이 폭탄이라 3번(폭탄)을 눌러도 같은 한 번을 쓴다
     if(this.state === 'pvpplay'){
       if(slot === 'special' || (slot === 'bomb' && this.specialKey === 'bomb')) return this.pvpUseSpecial();
       return false;
     }
     if(this.state !== 'playing') return false;
     const ok = this.useItemInner(slot);
-    if(ok) ui.flashItem(slot);
+    if(ok){
+      ui.flashItem(slot);
+      this.markUsed(slot);           // 이번 웨이브에 쓴 수 — 상점 구매 제한 (특수기능은 'special')
+    }
     return ok;
   }
 
   useItemInner(slot){
     if(slot === 'refuel')   return this.useRefuel();
     if(slot === 'bomb')     return this.useBomb();
-    if(slot === 'missile1'){
-      if(this.inv.missile1 <= 0) return false;
-      this.inv.missile1--;
-      this.fireMissiles(1, CONFIG.missile1Mul, 0);
-      this.refreshItems();
-      return true;
-    }
+    if(slot === 'nuke')     return this.useNuke();
     if(slot === 'missile3'){
       if(this.inv.missile3 <= 0) return false;
       this.inv.missile3--;
@@ -4970,18 +5223,6 @@ class GameScene extends Phaser.Scene {
     ui.setHp(this.hp, this.maxHp);
     this.boomers[COL.good].explode(22, this.player.x, this.player.y);
     this.refreshItems();
-    return true;
-  }
-
-  // 수리 — 상점에서 포인트를 내고 그 자리에서 회복한다 (들고 다니지 않는다)
-  buyHeal(key){
-    const h = HEALS[key];
-    if(!h || this.hp >= this.maxHp) return false;
-    if(this.points < h.cost) return false;
-    this.points -= h.cost;
-    this.hp = Math.min(this.maxHp, this.hp + h.amount);
-    ui.setPoint(this.points);
-    ui.setHp(this.hp, this.maxHp);
     return true;
   }
 
@@ -5115,7 +5356,7 @@ class GameScene extends Phaser.Scene {
     m.destroy();
   }
 
-  // 아이템 폭탄(2번) — 산 폭탄을 하나 쓰고 터뜨린다
+  // 아이템 폭탄(3번) — 산 폭탄을 하나 쓰고 터뜨린다
   useBomb(){
     if(this.state !== 'playing' || this.inv.bomb <= 0) return false;
     this.inv.bomb--;
@@ -5149,6 +5390,76 @@ class GameScene extends Phaser.Scene {
       if(hp <= 0){ this.killEnemy(e); }
       else if(isBoss){ ui.setBoss(hp / e.getData('max')); }
     });
+  }
+
+  /* ---------- 원자폭탄 (2026-12-07) ----------
+     화면 한가운데로 폭탄이 떨어지고(nukeFallMs), 터지면 버섯구름 + 화면이 하얗게 →
+     모든 적에게 d × nukeMul(보스는 전체 HP × nukeBossPct), 적 탄 전부 지움. 그 뒤 nukeCalmMs 동안 새 적이 안 나오고 남은 적도 못 쏜다
+     (spawnEnemy · bossSummon · 적 사격 · bossFire 가 모두 nukeCalmUntil 을 본다). */
+  useNuke(){
+    if(this.state !== 'playing' || this.inv.nuke <= 0 || this.nukeFalling) return false;
+    this.inv.nuke--;
+    this.refreshItems();
+    this.nukeFalling = true;
+    const bomb = this.add.image(W/2, -50, 'nuke').setDepth(8);
+    bomb.setAngle(180);                             // 머리를 아래로
+    this.tweens.add({ targets:bomb, angle:{ from:174, to:186 }, duration:160, yoyo:true, repeat:-1 });
+    this.tweens.add({ targets:bomb, y:H/2, duration:CONFIG.nukeFallMs, ease:'Quad.easeIn', onComplete:() => {
+      this.tweens.killTweensOf(bomb);
+      bomb.destroy();
+      this.nukeLand();
+    }});
+    return true;
+  }
+  // 폭탄이 땅에 닿았을 때 — 멈춤·개발자 화면이면 돌아올 때까지 기다렸다가 터진다
+  nukeLand(){
+    if(this.state === 'paused' || this.state === 'dev'){ this.time.delayedCall(120, () => this.nukeLand()); return; }
+    this.nukeFalling = false;
+    if(this.state !== 'playing') return;             // 그 사이 격추·웨이브 종료 — 터지지 않는다
+    this.nukeBlast();
+  }
+  nukeBlast(){
+    const cx = W/2, cy = H/2;
+    // 화면이 하얗게 — 오래 밝았다가 서서히 걷힌다
+    this.cameras.main.flash(1100, 255, 255, 255);
+    if(!REDUCED) this.cameras.main.shake(900, 0.02);
+    // 땅을 쓸고 지나가는 충격파 고리 두 겹
+    [0, 160].forEach(delay => {
+      const ring = this.add.image(cx, cy, 'ring').setDepth(7).setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(0xfff1c2).setScale(0.3);
+      this.tweens.add({ targets:ring, scale:24, alpha:{ from:1, to:0 }, delay,
+        duration:900, ease:'Cubic.easeOut', onComplete:() => ring.destroy() });
+    });
+    // 버섯구름 — 기둥이 솟으며 머리가 부풀어 오른다
+    const stem = this.add.image(cx, cy + 10, 'nukeStem').setDepth(7).setOrigin(0.5, 1)
+      .setScale(1, 0.1).setAlpha(0.95);
+    const cap = this.add.image(cx, cy, 'nukeCap').setDepth(7).setScale(0.25).setAlpha(0.95);
+    this.tweens.add({ targets:stem, scaleY:1, duration:900, ease:'Cubic.easeOut' });
+    this.tweens.add({ targets:cap, y:cy - 170, scale:1.25, duration:900, ease:'Cubic.easeOut' });
+    this.tweens.add({ targets:[stem, cap], alpha:0, delay:1100, duration:900,
+      onComplete:() => { stem.destroy(); cap.destroy(); } });
+    this.boomers[COL.amber].explode(80, cx, cy);
+    this.boomers[COL.orange].explode(60, cx, cy);
+    this.boomers[COL.white].explode(50, cx, cy);
+
+    // 적 탄 전부 지우기
+    this.ebullets.getChildren().slice().forEach(b => {
+      if(!b.active) return;
+      this.boomers[COL.white].explode(2, b.x, b.y);
+      this.addScore(10);
+      b.destroy();
+    });
+    // 모든 적에게 d × nukeMul — 보스만은 전체 HP 의 nukeBossPct(30%)만큼 깎는다
+    this.enemies.getChildren().slice().forEach(e => {
+      if(!e.active) return;
+      const isBoss = e.getData('type') === 'boss';
+      const dmg = isBoss ? Math.ceil(e.getData('max') * CONFIG.nukeBossPct) : this.d * CONFIG.nukeMul;
+      const hp = e.getData('hp') - dmg;
+      e.setData('hp', hp);
+      if(hp <= 0) this.killEnemy(e);
+      else if(e.getData('type') === 'boss') ui.setBoss(hp / e.getData('max'));
+    });
+    this.nukeCalmUntil = this.time.now + CONFIG.nukeCalmMs;
   }
 
   /* ---------- 충돌 ---------- */
@@ -5186,9 +5497,19 @@ class GameScene extends Phaser.Scene {
     this.boomers[color].explode(isBoss ? 90 : 22, e.x, e.y);
     this.boomers[COL.amber].explode(isBoss ? 50 : 8, e.x, e.y);
     if(!REDUCED) this.cameras.main.shake(isBoss ? 460 : 90, isBoss ? 0.014 : 0.004);
-    // 포인트는 즉시 주지 않는다 — 동전으로 떨어뜨려서 주워 가게 한다
-    if(isBoss) this.dropCoin(e.x, e.y, e.getData('pts') || 0);
-    else if(Math.random() < CONFIG.dropRate) this.dropCoin(e.x, e.y, e.getData('pts') || 0);
+    // 포인트는 즉시 주지 않는다 — 동전으로 떨어뜨려서 주워 가게 한다.
+    // 동전 값은 planCoins 가 나눠 둔 MaxP 몫이다 (보스는 MaxP 전부, 소환된 졸몹은 0).
+    if(isBoss){
+      this.dropCoin(e.x, e.y, e.getData('pts') || 0);
+      if(this.itemDropAt === -1){ this.itemDropAt = 0; this.dropItem(e.x + 30, e.y); }
+    } else if(!e.getData('summon')){
+      const v = this.coinTurn(true);
+      if(v > 0){
+        this.dropCoin(e.x, e.y, v);
+        // 이번 웨이브의 '아이템 차례' 동전이면 아이템도 같이 떨어뜨린다 (planItemDrop) — 한 웨이브에 하나
+        if(this.itemDropAt > 0 && this.coinIdx >= this.itemDropAt){ this.itemDropAt = 0; this.dropItem(e.x + 26, e.y); }
+      }
+    }
     e.destroy();
     if(isBoss){
       this.boss = null;
@@ -5214,10 +5535,12 @@ class GameScene extends Phaser.Scene {
 
   grabPickup(player, p){
     if(!p.active) return;
-    // 1단계에서는 동전만 떨어진다. 아이템은 3단계에서 상점으로 들어간다.
+    // 동전이면 포인트, 아이템(2026-12-06, 웨이브마다 확률로 동전 대신 나온다)이면 보유 수를 늘린다
     if(p.getData('kind') === 'coin'){
       this.addPoints(p.getData('value') || 0);
       ui.pulsePoint();
+    } else if(p.getData('kind') === 'item'){
+      this.grabItem(p.getData('item'));
     }
     this.boomers[COL.amber].explode(12, p.x, p.y);
     p.destroy();
@@ -5273,6 +5596,7 @@ class GameScene extends Phaser.Scene {
     if(this.shieldStacks > 0){
       const ring = this.shieldRings[this.shieldStacks - 1];
       this.shieldStacks--;
+      this.markUsed('shield');       // 벗겨진 보호막도 '쓴 것' — 이번 웨이브엔 그만큼 덜 산다
       this.boomers[COL.good].explode(26, this.player.x, this.player.y);
       if(ring){
         const burst = this.add.image(this.player.x, this.player.y, 'shield')
@@ -5320,9 +5644,10 @@ class GameScene extends Phaser.Scene {
     this.player.body.enable = false;
     this.shieldRings.forEach(r => r.setVisible(false));
     // 아이템은 격추되는 순간에 잃는다 — 그래야 재도전 전에 상점에서 새로 챙길 수 있다
-    this.inv = { refuel:0, bomb:0, missile1:0, missile3:0 };
+    this.inv = { refuel:0, missile3:0, bomb:0, nuke:0 };
     this.specials = zeroSpecials();
     this.shieldStacks = 0;
+    this.resetUsedWave();          // 같은 웨이브를 다시 도전하므로 구매 제한도 풀린다
     // 어차피 재도전은 HP 가득으로 시작한다. 여기서 미리 채워 둬야
     // 격추 화면에서 연 상점이 "수리"를 팔아 포인트를 버리게 하지 않는다.
     this.hp = this.maxHp;
@@ -5412,12 +5737,17 @@ class GameScene extends Phaser.Scene {
         e.setVelocityX(Phaser.Math.Clamp(e.body.velocity.x + pull, -170, 170));
         e.setAngle(Phaser.Math.Clamp(e.body.velocity.x * 0.12, -28, 28));
       }
-      if(type !== 'boss' && e.y > H + 70){ e.destroy(); return; }
+      if(type !== 'boss' && e.y > H + 70){
+        if(!e.getData('summon')) this.coinTurn(false);   // 놓친 적 — 그 몫의 동전은 못 번다
+        e.destroy(); return;
+      }
       if(type === 'boss') return;
-      if(time < this.empUntil){ e.setTint(0x7fd4ff); }       // EMP 중에는 파랗게 굳는다
+      // EMP · 원자폭탄 직후에는 파랗게 굳어 못 쏜다
+      const frozen = time < this.empUntil || time < this.nukeCalmUntil;
+      if(frozen){ e.setTint(0x7fd4ff); }
       else if(e.tintTopLeft === 0x7fd4ff) e.clearTint();
       e.setData('cd', e.getData('cd') - delta);
-      if(time >= this.empUntil && e.y > 24 && e.y < H * 0.74 && e.getData('cd') <= 0){
+      if(!frozen && e.y > 24 && e.y < H * 0.74 && e.getData('cd') <= 0){
         e.setData('cd', ENEMY[type].fire + Phaser.Math.Between(-250, 450));
         this.enemyFire(e, type);
       }
