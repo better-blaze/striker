@@ -185,7 +185,7 @@ function itemPrice(kind, cleared){
    show  : 현재 레벨에서의 실제 수치를 글자로 보여 주는 함수
    ========================================================================== */
 const UPGRADES = {
-  power:   { name:'공격력',    icon:'P',  step:2,  max:6, cost:100, mul:1.7,
+  power:   { name:'공격력',    icon:'P',  step:2,  max:6, cost:110, mul:1.7,
              desc:'총알 한 발의 피해',
              show:lv => `피해 ${CONFIG.baseDamage + lv*2}` },
   rate:    { name:'발사 속도', icon:'≡',  step:30, max:6, cost:110, mul:1.7,
@@ -196,14 +196,14 @@ const UPGRADES = {
              show:lv => `${1 + lv}발` },
   // 방어력 — 2026-12-07 step 8 → 3. 전부 올려도(−18) 적 탄 한 방이 대략 10 남짓 깎이게 맞췄다.
   //   (적 탄 피해 = ENEMY.dmg × enemyDamageMul: 잡졸 24 · 위버/폭격기 30 · 중장갑 36 · 보스 48)
-  defense: { name:'방어력',    icon:'◇',  step:3,  max:6, cost:100, mul:1.7,
+  defense: { name:'방어력',    icon:'◇',  step:3,  max:6, cost:100, mul:1.62,
              desc:'맞을 때 깎이는 피해를 줄임',
              show:lv => lv === 0 ? '없음' : `피해 −${lv*3}` },
   hp:      { name:'총 HP',     icon:'♥',  step:25, max:6, cost:120, mul:1.7,
              desc:'버틸 수 있는 최대 HP',
              show:lv => `${CONFIG.playerHp + lv*25}` }
 };
-const SPREAD_MAX = 90;   // 발사각 최대 (좌우 45°씩)
+const SPREAD_MAX = 120;   // 발사각 최대 (좌우 45°씩)
 
 /* ==========================================================================
    개발자 모드 — 선생님이 아이템·기능을 바로 확인해 보려고 쓰는 테스트 화면.
