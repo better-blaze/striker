@@ -115,6 +115,45 @@ details.box > .inner{padding:0 18px 16px}
 .skiplist{margin-top:8px;font-size:12px;color:var(--ink-dim)}
 .skiplist summary{cursor:pointer;color:var(--bad)}
 .skiplist li{margin:3px 0 3px 18px}
+
+/* ── 클래스(반) (2026-12-07) ── */
+.clsbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:8px 0 2px;
+  padding:10px 12px;border-radius:10px;background:rgba(164,92,255,.07);border:1px solid rgba(164,92,255,.3)}
+.clsbar input[type=text]{width:150px}
+.clsbar b{color:var(--violet)}
+.cls{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;
+  color:#d9c2ff;border:1px solid rgba(164,92,255,.45);background:rgba(164,92,255,.12)}
+.cls.none{color:var(--ink-dim);border-color:transparent;background:none;padding:0}
+th .fbtn{margin-left:4px;padding:0 5px;font-size:10px;line-height:16px;border-radius:4px;
+  background:transparent;color:var(--ink-dim);border:1px solid var(--line);vertical-align:1px}
+th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
+.fpop{position:absolute;z-index:40;min-width:180px;max-height:320px;overflow:auto;padding:8px 10px;
+  border-radius:10px;background:#0d1530;border:1px solid rgba(164,92,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.5);
+  font-size:13px;letter-spacing:0;color:var(--ink);cursor:default;text-align:left}
+.fpop label{display:flex;align-items:center;gap:7px;margin:3px 0;font-size:13px;color:var(--ink);cursor:pointer}
+.fpop .fall{border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:6px}
+.fpop .fbtns{display:flex;gap:6px;margin-top:8px}
+.fpop .fbtns button{font-size:12px;padding:5px 10px}
+.filternote{display:inline-block;margin-left:8px;font-size:12px;font-weight:400;color:var(--violet)}
+
+/* ── 랭크 창 — 끌어서 옮기는 별도의 창 (2026-12-07) ── */
+.rankwin{position:fixed;z-index:50;top:90px;right:24px;width:420px;min-width:300px;min-height:200px;
+  height:520px;display:flex;flex-direction:column;resize:both;overflow:hidden;
+  background:#0b1229;border:1px solid rgba(53,224,255,.45);border-radius:14px;
+  box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.rankwin[hidden]{display:none}
+.rankhead{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:move;user-select:none;
+  background:linear-gradient(180deg,rgba(53,224,255,.16),rgba(53,224,255,.04));border-bottom:1px solid var(--line)}
+.rankhead b{font-size:15px}
+.rankhead .rsub{font-size:12px;color:var(--ink-dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rankhead button{padding:2px 9px;font-size:13px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.rankbody{flex:1;overflow:auto;padding:4px 10px 10px}
+.rankbody table{font-size:var(--rankfs,14px)}
+.rankbody th{cursor:default}
+.rankbody th:hover{color:var(--ink-dim)}
+.rankbody td.rk{width:1%;text-align:center;font-weight:700;color:var(--ink-dim)}
+.rankbody tr.top1 td.rk{color:#ffd76a} .rankbody tr.top2 td.rk{color:#d6e2f5} .rankbody tr.top3 td.rk{color:#e4a46b}
+.rankbody tr.top1 td{background:rgba(255,215,106,.07)}
 </style>
 </head>
 <body>
@@ -182,7 +221,10 @@ details.box > .inner{padding:0 18px 16px}
   </details>
 
   <div class="box">
-    <h2>학생별 진행 상황 <span id="count" style="color:var(--ink-dim);font-weight:400"></span></h2>
+    <h2 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span>학생별 진행 상황 <span id="count" style="color:var(--ink-dim);font-weight:400"></span><span id="filternote" class="filternote"></span></span>
+      <button class="ghost" id="rankopen" style="margin-left:auto">🏆 랭크 보기</button>
+    </h2>
     <div class="awardbar">
       <span class="selhead"><input type="checkbox" id="selall"> <span id="selcount">0명 선택</span></span>
       <span>선택한 학생에게 포인트</span>
@@ -190,11 +232,20 @@ details.box > .inner{padding:0 18px 16px}
       <button id="awardgo">지급하기</button>
       <span class="hint" style="margin:0">음수를 넣으면 그만큼 뺍니다(0 아래로는 안 내려갑니다).</span>
     </div>
+    <div class="clsbar">
+      <span>선택한 학생의 <b>클래스</b></span>
+      <input type="text" id="clsname" list="clslist" maxlength="20" placeholder="예: 6-1" autocomplete="off">
+      <datalist id="clslist"></datalist>
+      <button id="clsgo">지정하기</button>
+      <button class="ghost" id="clsclear">클래스 비우기</button>
+      <span class="hint" style="margin:0">표의 <b>클래스 ▼</b> 를 누르면 엑셀 필터처럼 그 클래스만 볼 수 있습니다.</span>
+    </div>
     <div class="tablewrap">
       <table>
         <thead><tr>
           <th class="selth"></th>
           <th data-s="name">이름</th>
+          <th data-s="cls" id="clsth">클래스<button class="fbtn" id="clsfilter" title="클래스로 거르기">▼</button></th>
           <th data-s="pw">비밀번호</th>
           <th data-s="wave">웨이브</th>
           <th data-s="points">포인트</th>
@@ -204,7 +255,7 @@ details.box > .inner{padding:0 18px 16px}
           <th data-s="quiz">퀴즈 정답</th>
           <th data-s="at">마지막 저장</th>
         </tr></thead>
-        <tbody id="rows"><tr><td colspan="10" class="empty">위에 주소와 키를 넣고 <b>기록 불러오기</b>를 누르세요.</td></tr></tbody>
+        <tbody id="rows"><tr><td colspan="11" class="empty">위에 주소와 키를 넣고 <b>기록 불러오기</b>를 누르세요.</td></tr></tbody>
       </table>
     </div>
     <p class="hint">제목을 누르면 그 기준으로 정렬됩니다. 이름은 학생이 게임을 시작할 때 직접 넣은 것입니다.
@@ -212,6 +263,22 @@ details.box > .inner{padding:0 18px 16px}
       새 번호(숫자 4~8자리)로 바꿔 주세요. 바꾸면 바로 서버에 반영됩니다.</p>
   </div>
 
+</div>
+
+<!-- 랭크 창 — 머리줄을 끌어서 옮기고, 오른쪽 아래 모서리를 끌어 크기를 바꾼다 (2026-12-07) -->
+<div class="rankwin" id="rankwin" hidden>
+  <div class="rankhead" id="rankhead">
+    <b>🏆 랭크</b><span class="rsub" id="ranksub"></span>
+    <button id="rankminus" title="글씨 작게">A−</button>
+    <button id="rankplus" title="글씨 크게">A+</button>
+    <button id="rankclose" title="닫기">✕</button>
+  </div>
+  <div class="rankbody">
+    <table>
+      <thead><tr><th>순위</th><th>닉네임</th><th>기체</th><th>최고 웨이브</th><th>점수</th></tr></thead>
+      <tbody id="rankrows"></tbody>
+    </table>
+  </div>
 </div>
 
 <script>
@@ -222,6 +289,11 @@ const $ = id => document.getElementById(id);
 let rows = [], sortKey = 'wave', sortDir = -1, timer = null, showPw = false;
 let selected = new Set();           // 체크된 학생 이름
 let parsedQuiz = null;              // 엑셀에서 걸러 낸 {q,a,c,why} 배열 (올리기 전 미리보기 상태)
+// 클래스 필터 — null 이면 전부 보기, Set 이면 그 안의 클래스만 보기 ('' = 클래스가 비어 있는 학생)
+let clsFilter = null;
+try{ const f = JSON.parse(localStorage.getItem('striker.t.clsfilter') || 'null'); if(Array.isArray(f)) clsFilter = new Set(f); }catch(e){}
+let rankFs = 14;                    // 랭크 창 글씨 크기 (교실 화면에 띄울 때 키운다)
+try{ rankFs = +localStorage.getItem('striker.t.rankfs') || 14; }catch(e){}
 
 /* 넣어 둔 주소·키를 이 컴퓨터에 기억해 둔다 */
 try{
@@ -296,6 +368,8 @@ async function load(){
 function val(r, k){
   const d = r.data || {};
   if(k === 'name')  return r.name || '';
+  if(k === 'cls')   return r.cls || '';
+  if(k === 'best')  return Math.max(d.best || 0, r.wave || d.wave || 0);   // 최고 웨이브 (옛 저장에는 best 가 없다)
   if(k === 'pw')    return String(r.pw || d.pw || '');
   if(k === 'wave')  return r.wave || d.wave || 0;
   if(k === 'points')return r.points || d.points || 0;
@@ -307,8 +381,19 @@ function val(r, k){
   return '';
 }
 
+// 클래스 필터를 거친 학생들 (표·요약·랭크·전체 선택이 모두 이걸 쓴다)
+function visibleRows(){
+  return clsFilter ? rows.filter(r => clsFilter.has(r.cls || '')) : rows;
+}
+// 지금 있는 클래스 이름들 (가나다순)
+function classNames(){
+  return [...new Set(rows.map(r => r.cls).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'ko', { numeric:true }));
+}
+
 function render(){
-  const list = rows.slice().sort((a,b) => {
+  // 거른 뒤 안 보이게 된 학생은 체크를 푼다 — 안 보이는 학생에게 포인트가 가는 일이 없게
+  if(clsFilter) selected = new Set([...selected].filter(n => visibleRows().some(r => r.name === n)));
+  const list = visibleRows().slice().sort((a,b) => {
     const x = val(a, sortKey), y = val(b, sortKey);
     if(typeof x === 'number' && typeof y === 'number') return (x - y) * sortDir;
     return String(x).localeCompare(String(y), 'ko') * sortDir;
@@ -321,6 +406,7 @@ function render(){
     return `<tr data-name="${esc(name)}">
       <td class="selcell"><input type="checkbox" class="selbox" data-n="${esc(name)}" ${selected.has(name) ? 'checked' : ''}></td>
       <td class="nm">${esc(name)}</td>
+      <td>${r.cls ? `<span class="cls">${esc(r.cls)}</span>` : '<span class="cls none">-</span>'}</td>
       <td class="pwcell">
         <span class="pwv">${pw ? (showPw ? esc(pw) : '●'.repeat(pw.length)) : '<i class="none">없음</i>'}</span>
         <button class="mini" data-edit="${esc(r.name)}">수정</button>
@@ -333,7 +419,7 @@ function render(){
       <td class="num">${d.correct || 0} / ${d.asked || 0}</td>
       <td>${when(d.at)}</td>
     </tr>`;
-  }).join('') : '<tr><td colspan="10" class="empty">아직 저장된 기록이 없습니다. 학생이 한 웨이브라도 시작하면 여기에 나타납니다.</td></tr>';
+  }).join('') : `<tr><td colspan="11" class="empty">${rows.length ? '고른 클래스에 해당하는 학생이 없습니다. <b>클래스 ▼</b> 에서 다른 클래스를 골라 보세요.' : '아직 저장된 기록이 없습니다. 학생이 한 웨이브라도 시작하면 여기에 나타납니다.'}</td></tr>`;
 
   // 줄마다 '수정' — 그 자리에서 입력 칸으로 바뀐다
   document.querySelectorAll('[data-edit]').forEach(btn => {
@@ -348,6 +434,12 @@ function render(){
   });
   updateSelCount();
 
+  // 클래스 — 지정 칸의 고르기 목록 · 필터 표시 · 랭크 창
+  $('clslist').innerHTML = classNames().map(c => `<option value="${esc(c)}">`).join('');
+  $('clsfilter').classList.toggle('on', !!clsFilter);
+  $('filternote').textContent = clsFilter ? `· 거름: ${filterLabel()}` : '';
+  renderRank();
+
   const waves = list.map(r => val(r,'wave')).filter(n => n > 0);
   const avg = waves.length ? (waves.reduce((a,b)=>a+b,0) / waves.length) : 0;
   const quizOk = list.reduce((a,r)=>a + ((r.data||{}).correct || 0), 0);
@@ -361,10 +453,155 @@ function render(){
 }
 
 function updateSelCount(){
+  const n = visibleRows().length;
   $('selcount').textContent = `${selected.size}명 선택`;
-  $('selall').checked = rows.length > 0 && selected.size === rows.length;
-  $('selall').indeterminate = selected.size > 0 && selected.size < rows.length;
+  $('selall').checked = n > 0 && selected.size === n;
+  $('selall').indeterminate = selected.size > 0 && selected.size < n;
 }
+
+/* ============================= 클래스(반) — 2026-12-07 ============================= */
+
+function filterLabel(){
+  if(!clsFilter) return '전체';
+  const names = [...clsFilter].map(c => c || '(비어 있음)');
+  return names.length ? names.join(', ') : '없음';
+}
+function saveFilter(){
+  try{ localStorage.setItem('striker.t.clsfilter', JSON.stringify(clsFilter ? [...clsFilter] : null)); }catch(e){}
+}
+
+// 선택한 학생의 클래스를 정한다 (빈 글자면 비운다)
+async function setClass(cls){
+  if(!selected.size){ say('클래스를 정할 학생을 먼저 체크해 주세요.', 'err'); return; }
+  const names = [...selected];
+  const c = (cls || '').trim().slice(0, 20);
+  $('clsgo').disabled = $('clsclear').disabled = true;
+  say(c ? `${names.length}명을 '${c}' 클래스로 정하는 중…` : `${names.length}명의 클래스를 비우는 중…`);
+  try{
+    const done = new Set((await rpc('striker_admin_setclass', { p_admin: $('admin').value, p_names: names, p_class: c })) || []);
+    rows.forEach(r => { if(done.has(r.name)) r.cls = c || null; });
+    say((c ? `${done.size}명을 '${c}' 클래스로 정했습니다.` : `${done.size}명의 클래스를 비웠습니다.`)
+        + (done.size < names.length ? ' (일부는 서버에서 찾지 못했습니다)' : ''), 'ok');
+    render();
+  }catch(e){
+    say('클래스를 정하지 못했습니다 — ' + e.message
+        + (/setclass|function|PGRST202|Could not find/i.test(e.message)
+           ? ' · sql/setup.sql 을 Supabase SQL Editor 에 다시 붙여넣어 실행해 주세요 (클래스 기능이 새로 생겼습니다).' : ''), 'err');
+  }finally{ $('clsgo').disabled = $('clsclear').disabled = false; }
+}
+
+// 클래스 ▼ — 엑셀 필터처럼 체크한 클래스만 보이게 한다
+function openFilter(ev){
+  ev.stopPropagation();
+  const old = document.getElementById('fpop');
+  if(old){ old.remove(); return; }
+  const opts = [...classNames(), ''];            // '' = 클래스가 비어 있는 학생
+  const isOn = c => !clsFilter || clsFilter.has(c);
+  const pop = document.createElement('div');
+  pop.className = 'fpop'; pop.id = 'fpop';
+  pop.innerHTML = `
+    <label class="fall"><input type="checkbox" id="f-all"> (모두 선택)</label>
+    ${opts.map((c, i) => `<label><input type="checkbox" class="f-one" data-i="${i}" ${isOn(c) ? 'checked' : ''}>
+      ${c ? esc(c) : '<span style="color:var(--ink-dim)">(비어 있음)</span>'}
+      <span style="color:var(--ink-dim);margin-left:auto">${rows.filter(r => (r.cls || '') === c).length}</span></label>`).join('')}
+    <div class="fbtns"><button id="f-ok">확인</button><button class="ghost" id="f-cancel">취소</button></div>`;
+  const th = $('clsth'), rc = th.getBoundingClientRect();
+  pop.style.left = (rc.left + window.scrollX) + 'px';
+  pop.style.top  = (rc.bottom + window.scrollY + 4) + 'px';
+  document.body.appendChild(pop);
+  const boxes = [...pop.querySelectorAll('.f-one')];
+  const syncAll = () => {
+    const n = boxes.filter(b => b.checked).length;
+    pop.querySelector('#f-all').checked = n === boxes.length;
+    pop.querySelector('#f-all').indeterminate = n > 0 && n < boxes.length;
+  };
+  syncAll();
+  pop.querySelector('#f-all').onchange = e => { boxes.forEach(b => b.checked = e.target.checked); syncAll(); };
+  boxes.forEach(b => b.onchange = syncAll);
+  pop.onclick = e => e.stopPropagation();
+  pop.querySelector('#f-cancel').onclick = () => pop.remove();
+  pop.querySelector('#f-ok').onclick = () => {
+    const picked = boxes.filter(b => b.checked).map(b => opts[+b.dataset.i]);
+    clsFilter = picked.length === opts.length ? null : new Set(picked);   // 다 고르면 거르지 않는 것과 같다
+    saveFilter();
+    pop.remove();
+    render();
+  };
+}
+document.addEventListener('click', () => { const p = document.getElementById('fpop'); if(p) p.remove(); });
+
+/* ============================= 랭크 창 — 2026-12-07 ============================= */
+// 최고 웨이브가 높은 순, 같으면 점수가 높은 순. 클래스 필터를 고르면 그 클래스만.
+// 아직 한 번도 플레이하지 않은 학생(최고 웨이브·점수 모두 0)은 뺀다.
+function rankList(){
+  return visibleRows()
+    .filter(r => val(r,'best') > 0 || val(r,'score') > 0)
+    .slice()
+    .sort((a,b) => (val(b,'best') - val(a,'best')) || (val(b,'score') - val(a,'score'))
+                   || String(a.name).localeCompare(String(b.name), 'ko'));
+}
+function renderRank(){
+  const win = $('rankwin');
+  if(win.hidden) return;
+  const list = rankList();
+  win.style.setProperty('--rankfs', rankFs + 'px');
+  $('ranksub').textContent = (clsFilter ? filterLabel() : '전체') + ` · ${list.length}명`;
+  let prev = null, rank = 0;
+  $('rankrows').innerHTML = list.length ? list.map((r, i) => {
+    // 최고 웨이브와 점수가 모두 같으면 같은 순위
+    const key = val(r,'best') + ':' + val(r,'score');
+    if(key !== prev){ rank = i + 1; prev = key; }
+    const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : rank;
+    return `<tr class="${rank <= 3 ? 'top' + rank : ''}" data-rank="${rank}">
+      <td class="rk">${medal}</td>
+      <td class="nm">${esc(r.name)}</td>
+      <td>${esc(val(r,'ship'))}</td>
+      <td class="num w">${val(r,'best')}</td>
+      <td class="num">${val(r,'score').toLocaleString()}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="5" class="empty">아직 기록이 없습니다.</td></tr>';
+}
+function openRank(){
+  const win = $('rankwin');
+  win.hidden = false;
+  // 지난번에 옮겨 둔 자리 · 크기 되살리기 (화면 밖이면 기본 자리로)
+  try{
+    const g = JSON.parse(localStorage.getItem('striker.t.rankwin') || 'null');
+    if(g && g.left >= 0 && g.top >= 0 && g.left < innerWidth - 80 && g.top < innerHeight - 40){
+      win.style.left = g.left + 'px'; win.style.top = g.top + 'px'; win.style.right = 'auto';
+      if(g.w) win.style.width = g.w + 'px';
+      if(g.h) win.style.height = g.h + 'px';
+    }
+  }catch(e){}
+  renderRank();
+}
+function saveRankGeom(){
+  const win = $('rankwin'), r = win.getBoundingClientRect();
+  try{ localStorage.setItem('striker.t.rankwin', JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top),
+        w: Math.round(r.width), h: Math.round(r.height) })); }catch(e){}
+}
+// 머리줄을 끌어서 옮긴다 (마우스·터치 모두 — pointer 이벤트)
+(function dragRank(){
+  const head = $('rankhead'), win = $('rankwin');
+  let sx = 0, sy = 0, ox = 0, oy = 0, on = false;
+  head.addEventListener('pointerdown', e => {
+    if(e.target.closest('button')) return;
+    const r = win.getBoundingClientRect();
+    on = true; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+    win.style.left = ox + 'px'; win.style.top = oy + 'px'; win.style.right = 'auto';
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', e => {
+    if(!on) return;
+    const x = Math.min(Math.max(0, ox + e.clientX - sx), innerWidth - 80);
+    const y = Math.min(Math.max(0, oy + e.clientY - sy), innerHeight - 40);
+    win.style.left = x + 'px'; win.style.top = y + 'px';
+  });
+  const end = () => { if(on){ on = false; saveRankGeom(); } };
+  head.addEventListener('pointerup', end);
+  head.addEventListener('pointercancel', end);
+  win.addEventListener('mouseup', () => saveRankGeom());   // 모서리를 끌어 크기를 바꾼 뒤
+})();
 
 /* 1.2 — 선택한 학생에게 포인트 지급 */
 async function awardPoints(){
@@ -433,10 +670,10 @@ async function savePw(name, pw){
 
 function csv(){
   if(!rows.length){ say('먼저 기록을 불러오세요.', 'err'); return; }
-  const cols = ['이름','비밀번호','웨이브','포인트','점수','기체','HP','퀴즈정답','퀴즈출제','마지막저장'];
-  const body = rows.map(r => {
+  const cols = ['이름','클래스','비밀번호','웨이브','최고웨이브','포인트','점수','기체','HP','퀴즈정답','퀴즈출제','마지막저장'];
+  const body = visibleRows().map(r => {        // 클래스로 걸러 두었으면 보이는 학생만 내보낸다
     const d = r.data || {};
-    return [val(r,'name'), val(r,'pw'), val(r,'wave'), val(r,'points'), val(r,'score'),
+    return [val(r,'name'), val(r,'cls'), val(r,'pw'), val(r,'wave'), val(r,'best'), val(r,'points'), val(r,'score'),
             val(r,'ship'), val(r,'hp'), d.correct||0, d.asked||0, d.at||''];
   });
   const text = [cols, ...body].map(line =>
@@ -647,8 +884,20 @@ $('showpw').onchange = e => { showPw = e.target.checked; render(); };
 $('load').onclick = load;
 $('csv').onclick = csv;
 $('awardgo').onclick = awardPoints;
+$('clsgo').onclick = () => {
+  const c = $('clsname').value.trim();
+  if(!c){ say('클래스 이름을 넣어 주세요. 비우려면 클래스 비우기를 누르세요.', 'err'); return; }
+  setClass(c);
+};
+$('clsclear').onclick = () => setClass('');
+$('clsname').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('clsgo').click(); } });
+$('clsfilter').onclick = openFilter;
+$('rankopen').onclick = openRank;
+$('rankclose').onclick = () => { $('rankwin').hidden = true; };
+$('rankplus').onclick  = () => { rankFs = Math.min(32, rankFs + 2); try{ localStorage.setItem('striker.t.rankfs', rankFs); }catch(e){} renderRank(); };
+$('rankminus').onclick = () => { rankFs = Math.max(11, rankFs - 2); try{ localStorage.setItem('striker.t.rankfs', rankFs); }catch(e){} renderRank(); };
 $('selall').onchange = e => {
-  if(e.target.checked) rows.forEach(r => selected.add(r.name));
+  if(e.target.checked) visibleRows().forEach(r => selected.add(r.name));   // 걸러서 보이는 학생만
   else selected.clear();
   render();
 };

@@ -20,7 +20,7 @@ const QUIZ_DATA = [
 
      아이템 값      → CONFIG.priceRate       (2026-12-07 부터 고정 값이 아니라 비율이다)
                       값 = 올림( 격파한 최고 웨이브의 MaxP × 비율 )
-                      수리 0.05 · 유도탄 0.03 · 폭탄 0.1 · 원자폭탄 0.23 · 보호막 0.03 · 특수기능 0.1
+                      수리 0.03 · 유도탄 0.02 · 폭탄 0.08 · 원자폭탄 0.2 · 보호막 0.02 · 특수기능 0.08
      MaxP(웨이브에서 격추로 벌 수 있는 최대 포인트) → CONFIG.maxPRefWave · maxPRefPts · maxPMin
      업그레이드 값  → UPGRADES 표의 cost 와 mul
                       (cost = 1레벨 값, mul = 레벨이 오를 때마다 곱하는 배수)
@@ -62,7 +62,7 @@ const CONFIG = {
   pointsCorrect: 100,     // 퀴즈 정답의 최솟값 (2026-12-07 부터 아래 quizMaxPMul 과 함께 쓴다)
   quizMaxPMul: 0.5,       // 퀴즈 정답 = 그 웨이브 MaxP × 이 값 (올림). 40웨이브부터 100 을 넘는다
   pointsWrong: 0,         // 퀴즈 오답
-  spreadCost: 100,        // 발사각을 한 번 바꾸는 값 (레벨과 무관하게 항상 같다)
+  spreadCost: 50,         // 발사각을 한 번 바꾸는 값 (레벨과 무관하게 항상 같다) — 2026-12-07 100 → 50
   saveEveryMs: 8000,
 
   // --- 격추 포인트 상한 MaxP (2026-12-07 선생님 요청) ---
@@ -70,10 +70,10 @@ const CONFIG = {
   // 50웨이브 250P 에서 선형으로 → 1~4웨이브 20P · 10웨이브 50P · 50웨이브 250P · 100웨이브 500P.
   // 그 웨이브의 동전을 **모두** 주우면 정확히 MaxP 가 된다(보스 웨이브는 보스 동전 하나가 MaxP).
   maxPRefWave: 50,
-  maxPRefPts: 250,
-  maxPMin: 20,
+  maxPRefPts: 325,        // 2026-12-07 선생님 요청으로 1.3배 (250 → 325) — 아이템 값·퀴즈 포인트도 같이 1.3배
+  maxPMin: 26,            // 〃 (20 → 26)
   // --- 아이템 값 (2026-12-07) — 격파한 최고 웨이브의 MaxP × 비율을 올림한 값 ---
-  priceRate: { refuel:0.05, missile3:0.03, bomb:0.1, nuke:0.23, shield:0.03, special:0.1 },   // 2026-12-07 선생님 조정 (유도탄 .05→.03, 원자폭탄 .25→.23)
+  priceRate: { refuel:0.03, missile3:0.02, bomb:0.08, nuke:0.2, shield:0.02, special:0.08 },   // 2026-12-07 선생님 조정 (가격 인하)
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
@@ -104,10 +104,12 @@ const CONFIG = {
   pvpWinBonus: 100,
   dropRate: 0.40,         // 적을 잡았을 때 동전이 떨어질 확률
   // --- 아이템 드롭 (2026-12-06 선생님 요청) ---
-  // 한 웨이브에 itemDropChance 확률로, 동전 하나가 아래 아이템 중 하나로 바뀌어 떨어진다.
-  // 몇 번째 동전이 바뀔지는 웨이브 앞쪽 itemDropSpan 비율 안에서 무작위로 정한다.
-  itemDropChance: 0.60,
-  itemDropKinds: ['missile3', 'shield', 'bomb', 'refuel'],   // 원자폭탄은 떨어지지 않는다 (상점에서만)
+  // 2026-12-07 선생님 요청 — 웨이브마다 **반드시 1개**, itemDropTwoChance(20%) 확률로 2개가 떨어진다.
+  // 어느 동전과 같이 떨어질지는 웨이브 앞쪽 itemDropSpan 비율 안에서 무작위로 정한다(보스 웨이브는 보스가 터질 때).
+  // 종류는 itemDropWeights 의 비율로 고른다 — 원자폭탄 1 : 나머지 2 → 원자폭탄 약 11%, 나머지 약 22%씩.
+  // 이미 꽉 찬 아이템은 빼고 고르고, 전부 꽉 찼으면 아이템 없이 동전만 떨어진다.
+  itemDropTwoChance: 0.20,
+  itemDropWeights: { refuel:2, missile3:2, bomb:2, shield:2, nuke:1 },
   itemDropSpan: 0.7,
   coinSpeed: 95,          // 동전이 떨어지는 속도(px/s)
 
@@ -131,6 +133,21 @@ const CONFIG = {
   // 적 한 마리 한 마리의 세기(HP·공격력)나 나오는 빠르기(spawnTimer 간격)는 그대로 두므로
   // 1초당 위협도는 같고, 한 웨이브를 깨는 데 걸리는 시간만 이 배수만큼 늘어난다.
   waveLenMul: 3,          // 2026-12-05 — 선생님 요청으로 3배
+  // --- 웨이브 길이 멈추기 (2026-12-07 선생님 결정 — A안) ---
+  // 11웨이브부터는 나오는 간격이 이미 가장 짧아(spawnGapMin) 웨이브 길이가 적 수로만 정해진다.
+  // 그대로 두면 적 수가 웨이브마다 7.65기씩 늘어 99웨이브가 4분 가까이 됐다.
+  // waveSlowFrom 웨이브부터는 적 수가 웨이브마다 waveSlowAdd 기씩만 는다 → 99웨이브 약 2분.
+  //   적 수 = (waveSlowFrom − 1 웨이브의 적 수) + (웨이브 − (waveSlowFrom − 1)) × waveSlowAdd
+  //   예) 11웨이브 80기 · 19웨이브 108기 · 49웨이브 213기 · 99웨이브 388기
+  // 간격은 그대로라 1초당 쏟아지는 적의 양(난이도)은 같고, 버티는 시간만 짧아진다.
+  // 동전 합계(MaxP)는 적 수와 상관없으므로 버는 포인트도 같다.
+  waveSlowFrom: 11,
+  waveSlowAdd: 3.5,
+  // --- 적이 나오는 간격(ms) = max(spawnGapMin, spawnGapStart − 웨이브 × spawnGapPerWave) ---
+  //   1웨이브 825 → 웨이브마다 55 씩 짧아져 11웨이브부터 300 (전에 코드 안에 박혀 있던 값을 옮겼다)
+  spawnGapStart: 880,
+  spawnGapPerWave: 55,
+  spawnGapMin: 300,
   bossEvery: 10,           // 보스는 이 배수 웨이브마다 나온다
   bossWaveMobPct: 0,      // 보스 웨이브는 잡졸 없이 보스만 (소환은 BOSS 표에서 따로)
   enemyHpPerWave: 0.04,   // 웨이브마다 적 HP +4%
@@ -176,6 +193,17 @@ function maxPOf(n){
   return Math.max(CONFIG.maxPMin, Math.round(CONFIG.maxPRefPts * (n | 0) / CONFIG.maxPRefWave));
 }
 // 아이템 값 — 격파한 최고 웨이브(cleared)의 MaxP × 비율을 올림한 자연수 (최소 1)
+// 보스가 아닌 웨이브 n 의 적 수 — waveSlowFrom 웨이브부터는 waveSlowAdd 기씩만 는다 (CONFIG 설명 참고)
+function waveMobCount(n){
+  const perWave = CONFIG.waveBase * CONFIG.wavePct * CONFIG.waveLenMul;   // 웨이브 하나당 7.65기
+  const knee = CONFIG.waveSlowFrom - 1;                                   // 여기까지는 예전 식 그대로
+  const count = n <= knee ? perWave * n : perWave * knee + (n - knee) * CONFIG.waveSlowAdd;
+  return Math.max(1, Math.round(count));
+}
+// 웨이브 n 에서 적이 나오는 간격(ms)
+function spawnGapOf(n){
+  return Math.max(CONFIG.spawnGapMin, CONFIG.spawnGapStart - n * CONFIG.spawnGapPerWave);
+}
 // 웨이브 n 에서 기종마다 나오는 비율 { grunt:…, weaver:… } (합 = 1)
 //   새 기종은 처음 나오는 웨이브(from)에 share × newEnemyStart, 그 뒤 고르게 늘어
 //   from + newEnemyRampWaves − 1 웨이브에 share 에 닿는다. 남는 몫이 잡졸이다.
@@ -2597,6 +2625,11 @@ function buildTextures(scene){
     g.fillStyle(0x2b1a00,1); g.fillCircle(13,13,2);
   });
   g.generateTexture('drop_shield',26,26);
+  chip(COL.amber, () => {   // ☢ — 원자폭탄 (2026-12-07 부터 떨어진다)
+    g.fillStyle(0x2b1a00,1); g.fillCircle(13,13,2.4);
+    [0, 2.094, 4.189].forEach(a => { g.beginPath(); g.slice(13, 13, 8, a - 0.5, a + 0.5, false); g.fillPath(); });
+  });
+  g.generateTexture('drop_nuke',26,26);
 
   // 원자폭탄 (2026-12-07) — 뚱뚱한 몸통 + 꼬리날개. 위가 머리로 그리고 떨어질 때 180° 돌린다.
   g.clear();
@@ -4739,12 +4772,12 @@ class GameScene extends Phaser.Scene {
     // 보스 웨이브는 bossWaveMobPct 가 0 이면 잡졸이 아예 안 나온다 (최소 1 을 강제하지 않는다)
     this.toSpawn = isBoss
       ? Math.round(CONFIG.waveBase * CONFIG.wavePct * n * CONFIG.bossWaveMobPct)
-      : Math.max(1, Math.round(CONFIG.waveBase * CONFIG.wavePct * n * CONFIG.waveLenMul));
+      : waveMobCount(n);
     this.planCoins(n, this.toSpawn, isBoss);   // 이번 웨이브 동전을 모두 합치면 MaxP 가 되게 나눠 둔다
     this.planItemDrop(n, isBoss);              // 이번 웨이브에 아이템이 떨어질지
     if(this.spawnTimer) this.spawnTimer.remove();
     this.spawnTimer = this.time.addEvent({
-      delay: Math.max(300, 880 - n * 55), loop:true, callback:() => this.spawnEnemy(n)
+      delay: spawnGapOf(n), loop:true, callback:() => this.spawnEnemy(n)
     });
 
     if(isBoss){
@@ -4753,17 +4786,23 @@ class GameScene extends Phaser.Scene {
     }
   }
 
-  // 아이템 드롭 — 이번 웨이브에 아이템이 나올지, 나온다면 몇 번째 동전 대신 나올지 정한다.
-  // itemDropAt = 0 이면 이번 웨이브엔 안 나온다. 동전이 떨어질 때마다 coinCount 를 세다가
-  // 그 번호가 되면 동전 대신 아이템을 떨어뜨린다 (killEnemy).
-  // 2026-12-07 — 아이템은 동전 '대신' 이 아니라 동전과 **같이** 떨어진다(그래야 MaxP 를 다 벌 수 있다).
-  //   보스 웨이브는 보스가 터질 때 같이 떨어진다.
+  // 아이템 드롭 — 이번 웨이브에 아이템이 몇 개(1~2), 몇 번째 동전과 같이 나올지 정한다.
+  // itemDropAts = 아이템이 같이 나올 동전 번호들. 동전을 떨어뜨릴 때마다(coinIdx) 그 번호에 닿으면
+  // 동전과 **같이** 아이템을 떨어뜨린다 (killEnemy) — 동전 '대신' 이 아니라서 MaxP 는 다 벌 수 있다.
+  // 보스 웨이브는 itemDropBoss 개를 보스가 터질 때 같이 떨어뜨린다.
+  // 2026-12-07 선생님 요청 — 웨이브마다 반드시 1개, itemDropTwoChance(20%) 확률로 2개.
   planItemDrop(n, boss){
-    this.itemDropAt = 0;
-    if(Math.random() >= CONFIG.itemDropChance) return;
-    if(boss){ this.itemDropAt = -1; return; }      // -1 = 보스가 죽을 때
+    const howMany = Math.random() < CONFIG.itemDropTwoChance ? 2 : 1;
+    this.itemDropAts = [];
+    this.itemDropBoss = boss ? howMany : 0;           // 보스 웨이브 — 보스가 터질 때 이만큼
+    if(boss) return;
     const coins = Math.max(1, Math.floor(this.coinTotal * CONFIG.itemDropSpan));
-    this.itemDropAt = Phaser.Math.Between(1, coins);
+    const pool = Array.from({ length: coins }, (_, i) => i + 1);
+    for(let i = 0; i < howMany; i++){
+      // 동전이 하나뿐이면 같은 동전에 두 개가 같이 나온다
+      this.itemDropAts.push(pool.length ? pool.splice(Phaser.Math.Between(0, pool.length - 1), 1)[0] : coins);
+    }
+    this.itemDropAts.sort((a, b) => a - b);
   }
 
   /* ---------- 격추 포인트 — 한 웨이브의 동전을 모두 합치면 MaxP (2026-12-07) ----------
@@ -4803,10 +4842,14 @@ class GameScene extends Phaser.Scene {
 
   // 아이템 하나를 떨어뜨린다. 이미 꽉 찬 아이템은 고르지 않는다 — 다 꽉 찼으면 false (그냥 동전)
   dropItem(x, y){
-    const room = CONFIG.itemDropKinds.filter(k =>
+    const W8 = CONFIG.itemDropWeights;
+    const room = Object.keys(W8).filter(k =>
       k === 'shield' ? this.shieldStacks < SHIELD.max : this.inv[k] < ITEMS[k].max);
     if(!room.length) return false;
-    const kind = Phaser.Utils.Array.GetRandom(room);
+    // 비율대로 고르기 (꽉 찬 것은 빼고)
+    let roll = Math.random() * room.reduce((a, k) => a + W8[k], 0);
+    let kind = room[room.length - 1];
+    for(const k of room){ roll -= W8[k]; if(roll < 0){ kind = k; break; } }
     const it = this.pickups.create(x, y, 'drop_' + kind).setDepth(3);
     it.setData('kind', 'item');
     it.setData('item', kind);
@@ -5619,13 +5662,17 @@ class GameScene extends Phaser.Scene {
     // 동전 값은 planCoins 가 나눠 둔 MaxP 몫이다 (보스는 MaxP 전부, 소환된 졸몹은 0).
     if(isBoss){
       this.dropCoin(e.x, e.y, e.getData('pts') || 0);
-      if(this.itemDropAt === -1){ this.itemDropAt = 0; this.dropItem(e.x + 30, e.y); }
+      for(let i = 0; i < (this.itemDropBoss || 0); i++) this.dropItem(e.x + 30 - i * 60, e.y);
+      this.itemDropBoss = 0;
     } else if(!e.getData('summon')){
       const v = this.coinTurn(true);
       if(v > 0){
         this.dropCoin(e.x, e.y, v);
-        // 이번 웨이브의 '아이템 차례' 동전이면 아이템도 같이 떨어뜨린다 (planItemDrop) — 한 웨이브에 하나
-        if(this.itemDropAt > 0 && this.coinIdx >= this.itemDropAt){ this.itemDropAt = 0; this.dropItem(e.x + 26, e.y); }
+        // 이번 웨이브의 '아이템 차례' 동전이면 아이템도 같이 떨어뜨린다 (planItemDrop) — 한 웨이브에 1~2개
+        let k = 0;
+        while(this.itemDropAts && this.itemDropAts.length && this.coinIdx >= this.itemDropAts[0]){
+          this.itemDropAts.shift(); this.dropItem(e.x + 26 + k * 24, e.y); k++;
+        }
       }
     }
     e.destroy();
