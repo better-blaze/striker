@@ -73,7 +73,7 @@ const CONFIG = {
   maxPRefPts: 250,
   maxPMin: 20,
   // --- 아이템 값 (2026-12-07) — 격파한 최고 웨이브의 MaxP × 비율을 올림한 값 ---
-  priceRate: { refuel:0.05, missile3:0.05, bomb:0.1, nuke:0.23, shield:0.03, special:0.1 },
+  priceRate: { refuel:0.05, missile3:0.03, bomb:0.1, nuke:0.23, shield:0.03, special:0.1 },
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
