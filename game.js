@@ -20,7 +20,7 @@ const QUIZ_DATA = [
 
      아이템 값      → CONFIG.priceRate       (2026-12-07 부터 고정 값이 아니라 비율이다)
                       값 = 올림( 격파한 최고 웨이브의 MaxP × 비율 )
-                      수리 0.05 · 유도탄 0.05 · 폭탄 0.1 · 원자폭탄 0.25 · 보호막 0.03 · 특수기능 0.1
+                      수리 0.05 · 유도탄 0.03 · 폭탄 0.1 · 원자폭탄 0.23 · 보호막 0.03 · 특수기능 0.1
      MaxP(웨이브에서 격추로 벌 수 있는 최대 포인트) → CONFIG.maxPRefWave · maxPRefPts · maxPMin
      업그레이드 값  → UPGRADES 표의 cost 와 mul
                       (cost = 1레벨 값, mul = 레벨이 오를 때마다 곱하는 배수)
@@ -73,7 +73,7 @@ const CONFIG = {
   maxPRefPts: 250,
   maxPMin: 20,
   // --- 아이템 값 (2026-12-07) — 격파한 최고 웨이브의 MaxP × 비율을 올림한 값 ---
-  priceRate: { refuel:0.05, missile3:0.03, bomb:0.1, nuke:0.23, shield:0.03, special:0.1 },
+  priceRate: { refuel:0.05, missile3:0.03, bomb:0.1, nuke:0.23, shield:0.03, special:0.1 },   // 2026-12-07 선생님 조정 (유도탄 .05→.03, 원자폭탄 .25→.23)
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
@@ -134,6 +134,12 @@ const CONFIG = {
   bossEvery: 10,           // 보스는 이 배수 웨이브마다 나온다
   bossWaveMobPct: 0,      // 보스 웨이브는 잡졸 없이 보스만 (소환은 BOSS 표에서 따로)
   enemyHpPerWave: 0.04,   // 웨이브마다 적 HP +4%
+  // --- 새 적기는 조금씩 (2026-12-07 선생님 요청) ---
+  // 새 기종은 처음 나오는 웨이브(ENEMY.from)에 최종 비율(ENEMY.share) × newEnemyStart 만큼만 나오고,
+  // newEnemyRampWaves 번째 웨이브에 최종 비율에 닿을 때까지 고르게 늘어난다. 남는 몫은 잡졸.
+  //   예) 위버: 11웨이브 5% → 13웨이브 9% → 15웨이브 14% → 18웨이브부터 20%
+  newEnemyStart: 0.25,
+  newEnemyRampWaves: 8,
 
   // --- 특수기능 ---
   laserSec: 10,           // 레이저포 지속 시간(초)
@@ -170,6 +176,24 @@ function maxPOf(n){
   return Math.max(CONFIG.maxPMin, Math.round(CONFIG.maxPRefPts * (n | 0) / CONFIG.maxPRefWave));
 }
 // 아이템 값 — 격파한 최고 웨이브(cleared)의 MaxP × 비율을 올림한 자연수 (최소 1)
+// 웨이브 n 에서 기종마다 나오는 비율 { grunt:…, weaver:… } (합 = 1)
+//   새 기종은 처음 나오는 웨이브(from)에 share × newEnemyStart, 그 뒤 고르게 늘어
+//   from + newEnemyRampWaves − 1 웨이브에 share 에 닿는다. 남는 몫이 잡졸이다.
+function enemyMix(n){
+  const mix = {};
+  let rest = 1;
+  const steps = Math.max(1, CONFIG.newEnemyRampWaves - 1);
+  Object.keys(ENEMY).forEach(k => {
+    const e = ENEMY[k];
+    if(!e.share) return;                            // share 가 없는 잡졸은 남는 몫
+    if(n < e.from){ mix[k] = 0; return; }
+    const grow = Math.min(1, CONFIG.newEnemyStart + (1 - CONFIG.newEnemyStart) * (n - e.from) / steps);
+    mix[k] = e.share * grow;
+    rest -= mix[k];
+  });
+  mix.grunt = Math.max(0, rest);
+  return mix;
+}
 // 웨이브 n 의 퀴즈를 맞혔을 때 받는 포인트 — MaxP × quizMaxPMul 을 올림, 최소 pointsCorrect
 function quizPoints(n){
   return Math.max(CONFIG.pointsCorrect, Math.ceil(maxPOf(n) * CONFIG.quizMaxPMul - 1e-9));
@@ -203,7 +227,7 @@ const UPGRADES = {
              desc:'버틸 수 있는 최대 HP',
              show:lv => `${CONFIG.playerHp + lv*25}` }
 };
-const SPREAD_MAX = 120;   // 발사각 최대 (좌우 45°씩)
+const SPREAD_MAX = 120;  // 발사각 최대 (좌우 60°씩) — 2026-12-07 선생님 조정 (90 → 120)
 
 /* ==========================================================================
    개발자 모드 — 선생님이 아이템·기능을 바로 확인해 보려고 쓰는 테스트 화면.
@@ -672,7 +696,7 @@ const SHIPS = {
               special:'laser',   desc:'앞으로 뻗는 레이저포를 씁니다.' },
   raptor:   { name:'랩터',       tex:'shipRp',   hp:100, speedMul:1.00, cost:1000, discount:0,
               special:'stealth', desc:'위험할 때 스텔스로 빠져나옵니다.' },
-  boramae:  { name:'보라매',     tex:'shipBr',   hp:100, speedMul:1.00, cost:900, discount:0,
+  boramae:  { name:'보라매',     tex:'shipBr',   hp:100, speedMul:1.00, cost:900,  discount:0,
               special:'support', desc:'지원 폭격기 3대를 불러 앞을 지킵니다.' },
   mirage:   { name:'미라주',     tex:'shipMr',   hp:100, speedMul:1.00, cost:1000, discount:0,
               special:'emp',     desc:'EMP 로 적의 사격을 한동안 끊습니다.' },
@@ -1110,6 +1134,11 @@ const ui = {
           <button class="btn ghost sm" id="btn-pw">비밀번호 바꾸기</button>
         </div>
         <p class="savenote">진행 상황은 웨이브가 시작될 때마다 자동으로 저장됩니다 · ${where}</p>
+        <!-- 기체 그림 저작권 표시 (assets/ 의 그림 — CC BY-SA 3.0 은 출처·라이선스·변경 사실을 밝혀야 한다) -->
+        <p class="credit">Ship images: Skorpio, wubitog
+          (<a href="https://opengameart.org" target="_blank" rel="noopener">OpenGameArt.org</a>)<br>
+          <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>
+          / Resized and recolored.</p>
       </div>`);
     const b = document.getElementById('btn-start');
     b.focus();
@@ -2028,7 +2057,7 @@ const ui = {
           <span class="uinfo">
             <strong>발사각 <em>${draft}°</em></strong>
             <span class="udesc">${canSpread
-              ? '0°면 나란히, 90°면 좌우로 활짝. 바꿀 때마다 100 P 가 듭니다.'
+              ? `0°면 나란히, ${SPREAD_MAX}°면 좌우로 활짝. 바꿀 때마다 ${CONFIG.spreadCost} P 가 듭니다.`
               : '총알이 2발 이상일 때 조절할 수 있습니다.'}</span>
             <span class="unow">지금 ${s.spread}°${changed ? ` → <b>${draft}°</b>` : ''}</span>
             <input type="range" id="spread-range" min="0" max="${SPREAD_MAX}" step="5"
@@ -2444,6 +2473,26 @@ function buildTextures(scene){
   g.fillStyle(COL.amber,1); g.fillRect(31,16,10,6);
   g.generateTexture('bomber',72,48);
 
+  // 요격기 46x40 — 날카로운 화살촉 + 양쪽 앞날개 (2026-12-07)
+  g.clear();
+  poly(0x8a5a12, [[0,8],[10,0],[18,10],[28,10],[36,0],[46,8],[38,22],[8,22]]);
+  poly(COL.amber, [[23,40],[36,18],[30,4],[16,4],[10,18]]);
+  g.fillStyle(0x2a1a05,1); g.fillRect(6,20,6,10); g.fillRect(34,20,6,10);
+  g.fillStyle(COL.red,1);  g.fillRect(7,28,4,4);  g.fillRect(35,28,4,4);
+  g.fillStyle(0xfff1c2,1); g.fillRect(20,10,6,10);
+  g.generateTexture('hunter',46,40);
+
+  // 건십 90x60 — 폭격기보다 크고 붉은 중무장 기체 (2026-12-07)
+  g.clear();
+  poly(0x6a0f24, [[0,16],[20,2],[70,2],[90,16],[78,34],[12,34]]);
+  poly(COL.crimson, [[45,60],[74,32],[64,8],[26,8],[16,32]]);
+  g.fillStyle(0x240611,1); g.fillRect(14,32,14,16); g.fillRect(62,32,14,16);
+  g.fillStyle(COL.amber,1); g.fillRect(17,44,8,5); g.fillRect(65,44,8,5);
+  g.fillStyle(0x1a0510,1); g.fillCircle(45,26,11);
+  g.fillStyle(COL.amber,1); g.fillCircle(45,26,6);
+  g.fillStyle(COL.white,1); g.fillRect(43,40,4,12);
+  g.generateTexture('gunship',90,60);
+
   // 보스 200x150
   g.clear();
   poly(0x7a1038, [[4,40],[28,30],[36,90],[10,106]]);
@@ -2608,16 +2657,25 @@ function buildTextures(scene){
    score : 격추 점수(기록용)       speed : 낙하 속도(px/s)
    fire  : 발사 간격(ms)          body  : 판정 상자 [가로,세로,x여백,y여백]
    color : 폭발 파티클 색         from  : 몇 번째 웨이브부터 나오는가
+   share : 다 자랐을 때 나오는 비율 (잡졸은 없음 — 남는 몫이 잡졸이다)
+           처음 나오는 웨이브에는 이 값의 CONFIG.newEnemyStart 배만, 그 뒤 조금씩 는다 (enemyMix 참고)
+   from 은 보스 웨이브(10의 배수) 바로 다음으로 둔다 — 보스 웨이브에는 잡졸이 안 나와서
+   10 으로 적으면 '새 적기' 알림만 보스 웨이브에 뜨고 정작 적은 다음 웨이브에 나왔다.
 
    충돌 피해 = dmg × CONFIG.collisionMul (기본 3배).
    쏘지 않는 기종(쾌속정)도 dmg 를 적어 두어야 부딪혔을 때 피해가 계산됩니다.
    ================================================================= */
 const ENEMY = {
   grunt : { label:'잡졸',   tex:'grunt',  hp:6,  dmg:4, pts:5,  score:100, speed:118, fire:1500, body:[26,24,5,6], color:COL.magenta, from:1 },
-  weaver: { label:'위버',   tex:'weaver', hp:15, dmg:5, pts:8,  score:190, speed:74,  fire:1250, body:[30,20,6,6], color:COL.violet,  from:10 },
-  scout : { label:'쾌속정', tex:'scout',  hp:10, dmg:6, pts:10, score:220, speed:250, fire:99999,body:[18,30,5,6], color:COL.red,     from:20 },
-  tank  : { label:'중장갑', tex:'tank',   hp:32, dmg:6, pts:15, score:360, speed:48,  fire:1700, body:[42,32,8,8], color:COL.orange,  from:30 },
-  bomber: { label:'폭격기', tex:'bomber', hp:28, dmg:5, pts:18, score:420, speed:52,  fire:1900, body:[54,34,9,8], color:COL.steel,   from:40 }
+  weaver: { label:'위버',   tex:'weaver', hp:15, dmg:5, pts:8,  score:190, speed:74,  fire:1250, body:[30,20,6,6], color:COL.violet,  from:11, share:0.20 },
+  scout : { label:'쾌속정', tex:'scout',  hp:10, dmg:6, pts:10, score:220, speed:250, fire:99999,body:[18,30,5,6], color:COL.red,     from:21, share:0.18 },
+  tank  : { label:'중장갑', tex:'tank',   hp:32, dmg:6, pts:15, score:360, speed:48,  fire:1700, body:[42,32,8,8], color:COL.orange,  from:31, share:0.14 },
+  bomber: { label:'폭격기', tex:'bomber', hp:28, dmg:5, pts:18, score:420, speed:52,  fire:1900, body:[54,34,9,8], color:COL.steel,   from:41, share:0.10 },
+  // 2026-12-07 — 폭격기보다 센 두 기종
+  // 요격기: 기체를 좌우로 쫓아오며 조준 3연사
+  hunter: { label:'요격기', tex:'hunter', hp:45, dmg:6, pts:20, score:520, speed:70,  fire:1600, body:[32,30,7,6], color:COL.amber,   from:51, share:0.08 },
+  // 건십: 느리고 단단하다. 사방으로 퍼지는 고리 탄 + 조준탄
+  gunship:{ label:'건십',   tex:'gunship',hp:90, dmg:7, pts:25, score:700, speed:34,  fire:2400, body:[70,40,10,10],color:COL.crimson, from:61, share:0.06 }
 };
 /* 보스 — 10의 배수 웨이브마다 나오고, 나올 때마다 한 단계씩 세진다.
    단계(tier) = 웨이브 ÷ 5.  1단계 = 5웨이브, 2단계 = 10웨이브, 3단계 = 15웨이브 …
@@ -2638,12 +2696,61 @@ const BOSS = {
   spiralShots: 10
 };
 
+/* ==========================================================================
+   기체 그림 (2026-12-07 선생님 요청) — assets/ 폴더의 PNG 를 기체 그림으로 쓴다.
+   build.py 가 assets/<기체 키>.png 를 읽어 ships.js(window.SHIP_IMAGES)로 만든다.
+   그림을 바꾸려면 assets/ 의 파일을 바꾸고 build.py(또는 build.bat)를 다시 돌리면 된다.
+   그림이 없는 기체(스트라이커 등)는 buildTextures() 에서 코드로 그린 그림을 그대로 쓴다.
+   - 그림 바깥의 투명한 여백은 잘라 내고, 원래 그림 칸(44×48) 안에 비율을 지켜 맞춘다.
+     칸 크기를 그대로 두는 것은 맞는 판정(player.body 16×24)이 그 칸을 기준으로 잡혀 있기 때문이다.
+   ========================================================================== */
+const SHIP_IMAGES = window.SHIP_IMAGES || {};
+
+function applyShipImages(scene){
+  Object.keys(SHIPS).forEach(k => {
+    const imgKey = 'shipimg_' + k, tex = SHIPS[k].tex;
+    if(!SHIP_IMAGES[k] || !scene.textures.exists(imgKey) || !scene.textures.exists(tex)) return;
+    const img = scene.textures.get(imgKey).getSourceImage();
+    const old = scene.textures.get(tex).getSourceImage();
+    const w = old.width, h = old.height;
+    // 투명하지 않은 부분의 상자(여백 자르기)
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const cx = c.getContext('2d');
+    cx.drawImage(img, 0, 0);
+    const px = cx.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for(let y = 0; y < c.height; y++) for(let x = 0; x < c.width; x++){
+      if(px[(y * c.width + x) * 4 + 3] > 8){
+        if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+      }
+    }
+    if(x1 < 0) return;                                // 다 투명하면 코드 그림을 그대로 둔다
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const scale = Math.min(w / bw, h / bh);
+    const dw = bw * scale, dh = bh * scale;
+    scene.textures.remove(tex);
+    const ct = scene.textures.createCanvas(tex, w, h);
+    const ctx = ct.getContext();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(c, x0, y0, bw, bh, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    ct.refresh();
+  });
+}
+
 /* ========================== 게임 장면 ========================== */
 class GameScene extends Phaser.Scene {
   constructor(){ super('game'); }
 
+  // 기체 그림(data URI)을 미리 읽어 둔다 — create() 전에 끝난다
+  preload(){
+    Object.keys(SHIP_IMAGES).forEach(k => this.load.image('shipimg_' + k, SHIP_IMAGES[k]));
+  }
+
   create(){
     buildTextures(this);
+    applyShipImages(this);           // assets/ 의 기체 그림으로 바꿔 끼운다 (없으면 코드 그림 그대로)
     ui.buildItemBar();
 
     this.starLayers = [0,1,2].map(i => {
@@ -4904,15 +5011,16 @@ class GameScene extends Phaser.Scene {
   addPoints(v){ this.points += v; this.wavePoints += v; this.saveDirty = true; ui.setPoint(this.points); }
 
   /* ---------- 적 ---------- */
+  // 웨이브 n 에서 어떤 기종이 나올지 고른다 — 비율은 enemyMix(n) (ENEMY.share · CONFIG.newEnemy… 로 정해진다)
   pickType(n){
-    const pool = Object.keys(ENEMY).filter(k => n >= ENEMY[k].from);
-    const roll = Math.random();
-    let type = 'grunt';
-    if(pool.includes('weaver') && roll > 0.58) type = 'weaver';
-    if(pool.includes('scout')  && roll > 0.78) type = 'scout';
-    if(pool.includes('tank')   && roll > 0.90) type = 'tank';
-    if(pool.includes('bomber') && roll > 0.96) type = 'bomber';
-    return type;
+    const mix = enemyMix(n);
+    let roll = Math.random();
+    for(const k of Object.keys(mix)){
+      if(k === 'grunt') continue;
+      roll -= mix[k];
+      if(roll < 0) return k;
+    }
+    return 'grunt';
   }
 
   spawnEnemy(n){
@@ -5084,13 +5192,23 @@ class GameScene extends Phaser.Scene {
       // 아래로 넓게 쏟아붓는 느린 탄막
       const base = Phaser.Math.DegToRad(90);
       [-0.52, -0.26, 0, 0.26, 0.52].forEach(d => this.enemyShot(e.x, e.y + 22, base + d, 165, dm));
+    } else if(type === 'hunter'){
+      // 조준 3연사 — 0.12초 간격, 쏠 때마다 다시 겨눈다
+      [0, 120, 240].forEach(ms => this.time.delayedCall(ms, () => {
+        if(e.active && this.state === 'playing') this.enemyShot(e.x, e.y + 16, aim(), 270, dm);
+      }));
+    } else if(type === 'gunship'){
+      // 사방으로 퍼지는 고리 탄 10발 + 기체를 노리는 탄 1발
+      const turn = Math.random() * 0.6;
+      for(let i = 0; i < 10; i++) this.enemyShot(e.x, e.y + 10, (Math.PI * 2 / 10) * i + turn, 150, dm);
+      this.enemyShot(e.x, e.y + 24, aim(), 230, dm);
     }
     // scout 은 쏘지 않는다 — 몸으로 부딪혀 온다
   }
 
   /* ---------- 내 공격 ---------- */
   // 탄을 발사각(this.spread) 안에 고르게 펼쳐서 쏜다.
-  // 발사각 0 이면 모두 평행, 90 이면 좌우 45°로 활짝 퍼진다.
+  // 발사각 0 이면 모두 평행, 120(SPREAD_MAX) 이면 좌우 60°로 활짝 퍼진다.
   shoot(){
     const n = this.bulletCount, dmg = this.d;
     for(let i = 0; i < n; i++){
@@ -5736,6 +5854,10 @@ class GameScene extends Phaser.Scene {
         const pull = Math.sign(p.x - e.x) * 14 * (delta / 16.666);
         e.setVelocityX(Phaser.Math.Clamp(e.body.velocity.x + pull, -170, 170));
         e.setAngle(Phaser.Math.Clamp(e.body.velocity.x * 0.12, -28, 28));
+      }
+      if(type === 'hunter'){
+        // 요격기 — 기체의 좌우 위치를 천천히 쫓아온다 (최대 초당 110px)
+        e.setVelocityX(Phaser.Math.Clamp((p.x - e.x) * 1.4, -110, 110));
       }
       if(type !== 'boss' && e.y > H + 70){
         if(!e.getData('summon')) this.coinTurn(false);   // 놓친 적 — 그 몫의 동전은 못 번다

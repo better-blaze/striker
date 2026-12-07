@@ -454,6 +454,11 @@ kbd{font-family:var(--pixel);font-size:9px;background:rgba(255,255,255,.08);bord
 .subbtns{display:flex;gap:8px}
 .btn.sm{font-size:13.5px;padding:9px;margin-top:9px}
 .savenote{margin:13px 0 0;font-size:11.5px;line-height:1.55;color:var(--ink-dim)}
+/* 기체 그림 저작권 표시 — 타이틀 카드 맨 아래, 작고 흐리게 (튀지 않게) */
+.credit{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line);
+  font-size:10.5px;line-height:1.5;color:var(--ink-dim);opacity:.6;text-align:center;letter-spacing:.01em}
+.credit a{color:inherit;text-decoration:underline;text-decoration-color:rgba(143,163,201,.4);text-underline-offset:2px}
+.credit a:hover{opacity:1;color:var(--ink)}
 
 /* 지금 누가 하고 있는지 (화면 왼쪽 아래) */
 .who{
@@ -576,6 +581,9 @@ b.no{color:var(--bad)}
 .stage.pvpmode .shield-pips,
 .stage.pvpmode .bossbar,
 .stage.pvpmode .who { display:none }
+/* 오버레이(타이틀·퀴즈·상점·멈춤)가 떠 있을 때는 이름표를 숨긴다 — 카드 맨 아래(저작권 표시)를 가렸다.
+   카드 안에 이름이 이미 있고, 이름표는 setWho() 가 인라인으로 display 를 켜므로 !important 가 필요하다. */
+#overlay.show ~ .who { display:none !important }
 
 .pvphud{
   position:absolute;left:0;right:0;top:0;z-index:5;pointer-events:none;
