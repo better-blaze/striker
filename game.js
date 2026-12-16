@@ -2861,7 +2861,9 @@ class GameScene extends Phaser.Scene {
 
     this.physics.add.overlap(this.pbullets, this.enemies, this.hitEnemy, null, this);
     this.physics.add.overlap(this.missiles, this.enemies, this.hitEnemy, null, this);
-    this.physics.add.overlap(this.player, this.ebullets, this.playerHitByBullet, null, this);
+    // 스텔스 동안에는 적 탄이 기체를 그냥 통과한다 (맞고 사라지는 게 아니라 아예 안 닿는다 — 2026-12-16 선생님 요청)
+    this.physics.add.overlap(this.player, this.ebullets, this.playerHitByBullet,
+                             () => !this.stealthNow(), this);
     this.physics.add.overlap(this.player, this.enemies, this.playerHitByEnemy, null, this);
     this.physics.add.overlap(this.player, this.pickups, this.grabPickup, null, this);
     this.physics.add.overlap(this.allies, this.ebullets, this.allyHitByBullet, null, this);
@@ -2870,8 +2872,9 @@ class GameScene extends Phaser.Scene {
     // PvP 전용 — 탄은 한 그룹에 모아 두고, 그중 '상대 팀 것' 만 내 기체와 부딪친다.
     // 맞았는지는 맞은 쪽이 판단한다 (내 화면의 내 위치가 가장 정확하다).
     this.pvpB = this.physics.add.group();
+    // 스텔스 동안에는 상대 탄도 그냥 통과한다(남의 화면에서는 원래 탄이 남의 기체와 부딪치지 않는다)
     this.physics.add.overlap(this.player, this.pvpB, this.pvpHitMe,
-                             (pl, b) => b.getData('foe') === true, this);
+                             (pl, b) => b.getData('foe') === true && !this.stealthNow(), this);
     // 지원 폭격기도 경기에서 상대 탄에 맞는다 (무적이 아니다)
     this.physics.add.overlap(this.allies, this.pvpB, this.allyHitByBullet,
                              (a, b) => b.getData('foe') === true, this);
@@ -5347,7 +5350,10 @@ class GameScene extends Phaser.Scene {
     this.laserDmgCd = 0;
   }
 
-  // 스텔스 — 잠깐 사라지고 무적
+  // 지금 스텔스 중인가? — 탄이 통과할지 정하는 곳(create 의 overlap 두 군데)이 이것만 본다
+  stealthNow(){ return this.time.now < (this.stealthUntil || 0); }
+
+  // 스텔스 — 잠깐 사라지고 무적 (탄은 통과, 레이저·폭탄 같은 탄 아닌 피해는 무적으로 막는다)
   startStealth(){
     const ms = CONFIG.stealthSec * 1000;
     this.stealthUntil = this.time.now + ms;
