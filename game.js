@@ -733,7 +733,7 @@ const SHIPS = {
               desc:'특수기능이 없는 대신 가까운 동전을 자석처럼 끌어옵니다 (200px 안, 가까울수록 빠르게).' },
   b52:      { name:'B52',        tex:'shipB2',   hp:100, speedMul:1.00, cost:1000, discount:0,
               special:'bomb',
-              desc:'특수기능이 폭탄입니다 — 3번(폭탄)을 눌러도 5번(특수)을 눌러도 폭탄이 터집니다. PvP 에서도 한 판에 한 번 씁니다.' }
+              desc:'특수기능이 폭탄입니다 — 3번(폭탄)을 눌러도 5번(특수)을 눌러도 폭탄이 터집니다. PvP 에서도 한 목숨에 한 번 씁니다.' }
 };
 
 /* 기체 특수기능 — 다 썼을 때(0개)만 웨이브 시작 때 1개 공짜로 채워지고(아래 rechargeSpecial),
@@ -803,7 +803,7 @@ const HELP_PVP = `
     <li>화면은 언제나 <b>우리 팀이 아래, 상대 팀이 위</b>입니다. 3초를 센 뒤 시작하고, 세는 동안은 아무도 다치지 않습니다.</li>
     <li><b>팀라이프</b> — 상대 팀 목숨을 먼저 다 없애면 승리. <b>타임어택</b> — 정한 시간 동안 더 많이 격추한 팀이 승리.</li>
     <li>격추되면 팀 목숨이 하나 줄고 4초 뒤 다시 나옵니다.</li>
-    <li>아이템은 쓰지 않습니다. <b>기체 특수기능</b>만 한 판에 한 번(<kbd>5</kbd>) 쓸 수 있고, 업그레이드와 보호막은 그대로 쓰입니다.</li>
+    <li>아이템은 쓰지 않습니다. <b>기체 특수기능</b>만 한 목숨에 한 번(<kbd>5</kbd>) 쓸 수 있고(격추된 뒤 다시 태어나면 다시 채워집니다), 업그레이드와 보호막은 그대로 쓰입니다.</li>
     <li>경기가 끝나면 <b>진 팀도 포인트</b>를 받습니다. 접전일수록 많이 받고, 매너 있게 인사하면 <b>보너스 카드</b>를 받을 수도 있어요.</li>
   </ul>`;
 
@@ -4005,7 +4005,7 @@ class GameScene extends Phaser.Scene {
     else P.hpDirty = true;        // 맞을 때마다 보내면 한도를 넘는다 — 0.15초마다 모아 보낸다
   }
 
-  /* ---------- 경기 중 특수기능 (한 판에 한 번) ---------- */
+  /* ---------- 경기 중 특수기능 (한 목숨에 한 번 — 다시 태어나면 pvpMyRespawn 이 채운다) ---------- */
   pvpUseSpecial(){
     const P = this.pvp;
     if(!P || !P.on || P.spectate || P.dead || P.ended) return false;
@@ -4126,6 +4126,12 @@ class GameScene extends Phaser.Scene {
       .setVisible(true).setActive(true).setAlpha(1);
     this.player.body.enable = true;
     this.invuln = 0;              // 선생님 요청 — 경기에서는 다시 태어나도 무적 시간이 없다
+    // 선생님 요청(2026-12-16) — 다시 태어나면 기체 특수기능(레이저포·EMP·스텔스 등)도 다시 1개.
+    // 그래서 '한 판에 한 번' 이 아니라 '한 목숨에 한 번' 이다. 안 썼으면 그대로 1개(쌓이지 않는다).
+    if(this.specialKey){
+      this.specials[this.specialKey] = 1;
+      ui.pvpSpecialBtn(SPECIALS[this.specialKey], false);
+    }
     const mine = P.ships[this.playerName];
     if(mine){ mine.hp = this.hp; mine.alive = true; }
     NET.sure({ t: 'r', x: Math.round(this.player.x),
@@ -5284,7 +5290,7 @@ class GameScene extends Phaser.Scene {
 
   /* ---------- 아이템 사용 ---------- */
   useItem(slot){
-    // 경기(PvP)에서는 기체 특수기능만, 한 판에 한 번 쓸 수 있다
+    // 경기(PvP)에서는 기체 특수기능만, 한 목숨에 한 번 쓸 수 있다
     // B52 는 특수기능이 폭탄이라 3번(폭탄)을 눌러도 같은 한 번을 쓴다
     if(this.state === 'pvpplay'){
       if(slot === 'special' || (slot === 'bomb' && this.specialKey === 'bomb')) return this.pvpUseSpecial();
