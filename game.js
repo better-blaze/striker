@@ -2864,7 +2864,9 @@ class GameScene extends Phaser.Scene {
     // 스텔스 동안에는 적 탄이 기체를 그냥 통과한다 (맞고 사라지는 게 아니라 아예 안 닿는다 — 2026-12-16 선생님 요청)
     this.physics.add.overlap(this.player, this.ebullets, this.playerHitByBullet,
                              () => !this.stealthNow(), this);
-    this.physics.add.overlap(this.player, this.enemies, this.playerHitByEnemy, null, this);
+    // 스텔스 동안에는 적 기체(보스 포함)도 그냥 통과한다 — 부딪혀서 적이 터지지 않는다 (2026-12-16 선생님 요청)
+    this.physics.add.overlap(this.player, this.enemies, this.playerHitByEnemy,
+                             () => !this.stealthNow(), this);
     this.physics.add.overlap(this.player, this.pickups, this.grabPickup, null, this);
     this.physics.add.overlap(this.allies, this.ebullets, this.allyHitByBullet, null, this);
     this.physics.add.overlap(this.allies, this.enemies, this.allyHitByEnemy, null, this);
@@ -5350,7 +5352,7 @@ class GameScene extends Phaser.Scene {
     this.laserDmgCd = 0;
   }
 
-  // 지금 스텔스 중인가? — 탄이 통과할지 정하는 곳(create 의 overlap 두 군데)이 이것만 본다
+  // 지금 스텔스 중인가? — 탄·적기가 통과할지 정하는 곳(create 의 overlap 세 군데)이 이것만 본다
   stealthNow(){ return this.time.now < (this.stealthUntil || 0); }
 
   // 스텔스 — 잠깐 사라지고 무적 (탄은 통과, 레이저·폭탄 같은 탄 아닌 피해는 무적으로 막는다)
