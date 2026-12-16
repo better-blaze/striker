@@ -39,6 +39,12 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line
 button:disabled{opacity:.45;cursor:not-allowed}
 .msg{margin-top:11px;font-size:13px;min-height:20px}
 .msg.err{color:var(--bad)} .msg.ok{color:var(--good)}
+.actmsg:empty{display:none}
+.actmsg{margin:8px 0 0;padding:8px 12px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.actmsg.err{background:rgba(255,93,93,.1);border-color:rgba(255,93,93,.5);font-weight:700}
+.actmsg.ok{background:rgba(61,220,151,.08);border-color:rgba(61,220,151,.4)}
+.actmsg.flash{animation:actflash .7s ease}
+@keyframes actflash{0%{transform:scale(1.02);box-shadow:0 0 0 3px rgba(53,224,255,.35)}100%{transform:none;box-shadow:none}}
 .sum{display:flex;gap:10px;flex-wrap:wrap}
 .card{flex:1;min-width:120px;background:rgba(255,255,255,.04);border:1px solid var(--line);
   border-radius:10px;padding:11px 13px}
@@ -245,6 +251,8 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
       <button class="ghost" id="clsclear">클래스 비우기</button>
       <button class="danger" id="delacct" title="체크한 학생의 기록을 서버에서 통째로 지웁니다 (되돌릴 수 없음)">계정 삭제</button>
     </div>
+    <!-- 표 위 버튼(지급·클래스·삭제)의 결과 — 서버 연결 상자는 접혀 있어 거기 찍으면 안 보인다 (2026-12-08) -->
+    <div class="msg actmsg" id="actmsg" role="status" aria-live="polite"></div>
     <div class="tablewrap">
       <table>
         <thead><tr>
@@ -270,7 +278,8 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
 
 </div>
 
-<!-- 랭크 창 — 머리줄을 끌어서 옮기고, 오른쪽 아래 모서리를 끌어 크기를 바꾼다 (2026-12-07) -->
+<!-- 랭크 창 — 보통은 완전히 다른 브라우저 창으로 연다(openRank, 2026-12-08). 이 페이지 안 창은 팝업이 막혔을 때만 쓴다.
+     머리줄을 끌어서 옮기고, 오른쪽 아래 모서리를 끌어 크기를 바꾼다. -->
 <div class="rankwin" id="rankwin" hidden>
   <div class="rankhead" id="rankhead">
     <b>🏆 랭크</b><span class="rsub" id="ranksub"></span>
@@ -320,7 +329,16 @@ function head(key, extra){
   if(/^eyJ/.test(key)) h.Authorization = 'Bearer ' + key;
   return h;
 }
-function say(text, cls){ const m = $('msg'); m.textContent = text; m.className = 'msg' + (cls ? ' ' + cls : ''); }
+// 알림 — 서버 연결 상자 안(#msg)과, 표 바로 위(#actmsg) 두 곳에 같이 찍는다.
+// 기록을 불러오면 서버 연결 상자가 접히므로 #msg 만 쓰면 지급·클래스·삭제의 결과(특히 실패)가 안 보였다 (2026-12-08 실제로 겪음).
+function say(text, cls){
+  for(const id of ['msg', 'actmsg']){
+    const m = $(id); if(!m) continue;
+    m.textContent = text; m.className = 'msg' + (id === 'actmsg' ? ' actmsg' : '') + (cls ? ' ' + cls : '');
+  }
+  const a = $('actmsg');
+  if(a && text){ a.classList.remove('flash'); void a.offsetWidth; a.classList.add('flash'); }   // 눈에 띄게 한 번 반짝
+}
 function qsay(text, cls){ const m = $('quiz-msg'); m.textContent = text; m.className = 'msg' + (cls ? ' ' + cls : ''); }
 function esc(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function when(iso){
@@ -562,7 +580,7 @@ async function deleteAccounts(){
   }catch(e){
     say('지우지 못했습니다 — ' + e.message
         + (/delete|function|PGRST202|Could not find/i.test(e.message)
-           ? ' · sql/setup.sql 을 Supabase SQL Editor 에 다시 붙여넣어 실행해 주세요 (계정 삭제 기능이 새로 생겼습니다).' : ''), 'err');
+           ? ' · ★ 선생님 서버에 계정 삭제 함수가 아직 없습니다. 최신 sql/setup.sql 을 Supabase SQL Editor 에 통째로 붙여넣고 Run 을 누른 뒤 다시 해 보세요.' : ''), 'err');
   }finally{ $('delacct').disabled = false; }
 }
 
@@ -576,14 +594,10 @@ function rankList(){
     .sort((a,b) => (val(b,'best') - val(a,'best')) || (val(b,'score') - val(a,'score'))
                    || String(a.name).localeCompare(String(b.name), 'ko'));
 }
-function renderRank(){
-  const win = $('rankwin');
-  if(win.hidden) return;
-  const list = rankList();
-  win.style.setProperty('--rankfs', rankFs + 'px');
-  $('ranksub').textContent = (clsFilter ? filterLabel() : '전체') + ` · ${list.length}명`;
+// 랭크 표 줄들 (HTML) — 페이지 안 창과 따로 띄운 브라우저 창이 같이 쓴다
+function rankRowsHtml(list){
   let prev = null, rank = 0;
-  $('rankrows').innerHTML = list.length ? list.map((r, i) => {
+  return list.length ? list.map((r, i) => {
     // 최고 웨이브와 점수가 모두 같으면 같은 순위
     const key = val(r,'best') + ':' + val(r,'score');
     if(key !== prev){ rank = i + 1; prev = key; }
@@ -597,7 +611,99 @@ function renderRank(){
     </tr>`;
   }).join('') : '<tr><td colspan="5" class="empty">아직 기록이 없습니다.</td></tr>';
 }
+
+// 따로 띄운 브라우저 창 (2026-12-08 선생님 요청) — 열려 있으면 표를 새로 그릴 때마다 같이 바뀐다.
+// 30초 자동 새로고침을 켜 두면 교실 화면에 띄운 랭크도 저절로 바뀐다.
+let rankPopup = null;
+function rankPopupOpen(){ try{ return !!(rankPopup && !rankPopup.closed && rankPopup.document); }catch(e){ return false; } }
+
+function renderRank(){
+  const list = rankList();
+  const sub = (clsFilter ? filterLabel() : '전체') + ` · ${list.length}명`;
+  const html = rankRowsHtml(list);
+  // ① 따로 띄운 창
+  if(rankPopupOpen()){
+    const d = rankPopup.document;
+    d.body.style.setProperty('--rankfs', rankFs + 'px');
+    d.getElementById('ranksub').textContent = sub;
+    d.getElementById('rankrows').innerHTML = html;
+  }
+  // ② 페이지 안 창 (팝업이 막혔을 때만 쓴다)
+  const win = $('rankwin');
+  if(win.hidden) return;
+  win.style.setProperty('--rankfs', rankFs + 'px');
+  $('ranksub').textContent = sub;
+  $('rankrows').innerHTML = html;
+}
+
+function setRankFs(delta){
+  rankFs = Math.min(40, Math.max(11, rankFs + delta));
+  try{ localStorage.setItem('striker.t.rankfs', rankFs); }catch(e){}
+  renderRank();
+}
+
+// 따로 띄운 창의 자리·크기를 기억한다 (다음에 열 때 그 자리에)
+function saveRankPopupGeom(){
+  if(!rankPopupOpen()) return;
+  try{ localStorage.setItem('striker.t.rankpop', JSON.stringify({
+        x: rankPopup.screenX, y: rankPopup.screenY, w: rankPopup.outerWidth, h: rankPopup.outerHeight })); }catch(e){}
+}
+
+// 🏆 랭크 보기 — 완전히 다른 브라우저 창으로 연다. 브라우저가 팝업을 막으면 페이지 안 창으로 대신 보여 준다.
 function openRank(){
+  if(rankPopupOpen()){ rankPopup.focus(); renderRank(); return; }
+  let g = null;
+  try{ g = JSON.parse(localStorage.getItem('striker.t.rankpop') || 'null'); }catch(e){}
+  const w = (g && g.w) || 520, h = (g && g.h) || 720;
+  const pos = g ? `,left=${g.x},top=${g.y}` : '';
+  let pop = null;
+  try{ pop = window.open('', 'strikerRank', `popup=yes,width=${w},height=${h}${pos}`); }catch(e){ pop = null; }
+  if(!pop){
+    say('브라우저가 새 창(팝업)을 막아서 이 페이지 안에 랭크를 띄웠습니다. 주소창 오른쪽의 팝업 차단 표시에서 이 파일을 허용하면 다음부터 새 창으로 열립니다.', 'err');
+    openRankInPage();
+    return;
+  }
+  rankPopup = pop;
+  $('rankwin').hidden = true;      // 두 군데 동시에 띄우지 않는다
+  const d = pop.document;
+  d.open();
+  d.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>STRIKER 랭크</title>
+<style>
+:root{--void:#04060f;--line:rgba(120,200,255,.18);--ink:#e8f0ff;--ink-dim:#8fa3c9;--cyan:#35e0ff}
+*{box-sizing:border-box}
+html{background:var(--void)}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 50% -10%,#15214a 0%,transparent 60%) no-repeat fixed,var(--void);color:var(--ink);
+  font-family:"Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:var(--rankfs,14px)}
+header{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 14px;
+  background:linear-gradient(180deg,#14214a,#0b1229);border-bottom:1px solid var(--line)}
+header b{font-size:1.25em} #ranksub{flex:1;color:var(--ink-dim);font-size:.85em}
+header button{cursor:pointer;padding:3px 10px;font-size:13px;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:7px}
+header button:hover{border-color:var(--cyan);color:var(--cyan)}
+main{padding:4px 14px 16px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:.6em .5em;text-align:left;border-bottom:1px solid rgba(120,200,255,.1);white-space:nowrap}
+th{font-size:.8em;color:var(--ink-dim);letter-spacing:.06em} th.n{text-align:right}
+td.num{text-align:right;font-variant-numeric:tabular-nums} .w{color:var(--cyan)} .nm{font-weight:700}
+td.rk{width:1%;text-align:center;font-weight:700;color:var(--ink-dim)}
+tr.top1 td{background:rgba(255,215,106,.08)} tr.top1 td.rk{color:#ffd76a}
+.empty{color:var(--ink-dim);text-align:center;padding:30px 4px}
+</style></head><body>
+<header><b>🏆 랭크</b><span id="ranksub"></span>
+  <button id="rankminus" title="글씨 작게">A−</button><button id="rankplus" title="글씨 크게">A+</button></header>
+<main><table><thead><tr><th>순위</th><th>닉네임</th><th>기체</th><th class="n">최고 웨이브</th><th class="n">점수</th></tr></thead>
+<tbody id="rankrows"></tbody></table></main></body></html>`);
+  d.close();
+  // 버튼은 이 페이지(teacher.html)가 처리한다 — 랭크 데이터를 들고 있는 쪽이 여기라서
+  d.getElementById('rankplus').onclick  = () => setRankFs(+2);
+  d.getElementById('rankminus').onclick = () => setRankFs(-2);
+  pop.addEventListener('beforeunload', saveRankPopupGeom);   // 창을 닫을 때 자리·크기 기억
+  pop.addEventListener('resize', saveRankPopupGeom);
+  renderRank();
+  pop.focus();
+}
+
+// 페이지 안에 떠 있는 창 — 팝업이 막혔을 때 대신 쓴다 (머리줄로 끌어 옮기기)
+function openRankInPage(){
   const win = $('rankwin');
   win.hidden = false;
   // 지난번에 옮겨 둔 자리 · 크기 되살리기 (화면 밖이면 기본 자리로)
@@ -611,6 +717,8 @@ function openRank(){
   }catch(e){}
   renderRank();
 }
+// teacher.html 을 닫거나 새로고침하면 랭크 창도 닫는다 (멈춘 옛 순위가 남아 있지 않게)
+window.addEventListener('pagehide', () => { saveRankPopupGeom(); if(rankPopupOpen()) rankPopup.close(); });
 function saveRankGeom(){
   const win = $('rankwin'), r = win.getBoundingClientRect();
   try{ localStorage.setItem('striker.t.rankwin', JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top),
@@ -931,8 +1039,8 @@ $('clsname').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.prevent
 $('clsfilter').onclick = openFilter;
 $('rankopen').onclick = openRank;
 $('rankclose').onclick = () => { $('rankwin').hidden = true; };
-$('rankplus').onclick  = () => { rankFs = Math.min(32, rankFs + 2); try{ localStorage.setItem('striker.t.rankfs', rankFs); }catch(e){} renderRank(); };
-$('rankminus').onclick = () => { rankFs = Math.max(11, rankFs - 2); try{ localStorage.setItem('striker.t.rankfs', rankFs); }catch(e){} renderRank(); };
+$('rankplus').onclick  = () => setRankFs(+2);
+$('rankminus').onclick = () => setRankFs(-2);
 $('selall').onchange = e => {
   if(e.target.checked) visibleRows().forEach(r => selected.add(r.name));   // 걸러서 보이는 학생만
   else selected.clear();
