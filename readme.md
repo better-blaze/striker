@@ -11,7 +11,7 @@ licensed under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
   - Used as: MiG-21
 -"Spaceships from parts. part2art.com" by Skorpio, submitted by wubitog
   - https://opengameart.org/content/spaceships-from-parts-part2artcom
-  - Used ad: raptor, boramae, cyberjet, b52
+  - Used as: raptor, boramae, cyberjet, b52
 
 Changes made: the sprites were cropped, resized to 128x128 px, and recolored.
 The modified sprite images in this repository (assets/ships/) are also
