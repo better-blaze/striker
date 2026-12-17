@@ -103,6 +103,8 @@ const CONFIG = {
   pvpHpMs: 150,           // 깎인 HP 를 몇 ms 마다 알릴지 (맞을 때마다 보내면 금방 한도를 넘는다)
   pvpAllyFireMs: 600,     // 경기에서 지원 폭격기가 쏘는 간격(ms) — 통신량을 아끼려고 느리게 둔다
   pvpLerp: 0.28,          // 남의 기체를 따라 그릴 때 부드럽게 하는 정도
+  pvpLateMs: 700,         // 관전 화면 — 이보다 늦게 도착한 탄 소식은 그리지 않는다 (밀린 탄이 한꺼번에 쏟아지지 않게)
+  pvpVerdictMs: 2500,     // 시간이 다 된 학생이 선생님 화면의 승패를 기다리는 시간. 지나면 스스로 가린다
   pvpGoneMs: 5000,        // 이 시간 동안 소식 없으면 접속이 끊긴 것으로 본다
   pvpMargin: 96,          // 자기 반쪽 안에서 움직일 수 있는 여유 (위아래 숫자판을 피할 만큼)
   pvpCountdown: 3,        // 경기 시작 전 세어 주는 시간(초)
@@ -318,7 +320,7 @@ const FOE = t => (t === 1 ? 2 : 1);
 
 /* 이 파일의 판 번호. 경기에 들어갈 때 서로 알려 주고, 다르면 화면에 알린다.
    학교 컴퓨터는 옛 game.js 를 캐시에 들고 있는 일이 잦아서 — 그러면 새 기능이 통째로 안 보인다. */
-const GAME_VER = '2026-12-17c';
+const GAME_VER = '2026-12-17d';
 
 /* 경기 방식 — 방을 열 때 선생님이 고른다.
    life : 시간 제한 없이, 팀이 나눠 쓰는 목숨(인원 × CONFIG.pvpLivesPer)을 먼저 0으로 만든 쪽이 이긴다.
@@ -3967,13 +3969,37 @@ class GameScene extends Phaser.Scene {
     if(this.pvpTimer){ clearInterval(this.pvpTimer); this.pvpTimer = null; }
   }
 
+  /* 방 정보를 받는 호출은 모두 여기를 거친다 (2026-12-17).
+     서버가 준 '시작한 지 몇 ms'(elapsed)로 시작 순간을 내 기기의 시간(performance.now)으로 바꿔 pvpClock 에 적는다.
+     답이 오가는 데 걸린 시간의 절반을 뺀다. elapsed 는 부를 때마다 달라서 방 정보에서 뗀다 — 두면 화면을 계속 다시 그린다. */
+  pvpRoomRpc(fn, args){
+    const t0 = performance.now();
+    return SAVE.rpc(fn, args).then(r => {
+      if(r && r.elapsed != null){
+        const t1 = performance.now(), rtt = t1 - t0;
+        this.pvpClock = { code: r.code, at: t1 - rtt / 2 - r.elapsed, rtt };
+      }
+      if(r) delete r.elapsed;
+      return r;
+    });
+  }
+  // 경기 중에도 시계를 맞춘다 — 더 정확한(왕복이 짧은) 답이거나, 오차로 볼 수 없을 만큼 어긋났을 때만 바꾼다
+  pvpSync(){
+    const P = this.pvp, c = this.pvpClock;
+    if(!P || !c || c.code !== P.code) return;
+    const start = c.at + CONFIG.pvpCountdown * 1000;
+    if(c.rtt > P.rtt && Math.abs(start - P.startAt) <= (c.rtt + P.rtt) / 2) return;
+    P.rtt = c.rtt; P.startAt = start;
+    if(P.kind === 'time') P.endAt = start + P.secs * 1000;
+  }
+
   // 서버에 지금 상황을 묻고 화면을 다시 그린다
   pvpTick(){
     if(this.state !== 'pvp' || this.pvpBusy) return;
     this.pvpBusy = true;
     const ask = this.pvpRole === 'lobby'
-      ? SAVE.rpc('striker_room_beat', { p_name: this.playerName, p_pw: this.playerPw })
-      : SAVE.rpc('striker_room_state', {});
+      ? this.pvpRoomRpc('striker_room_beat', { p_name: this.playerName, p_pw: this.playerPw })
+      : this.pvpRoomRpc('striker_room_state', {});
     ask.then(room => this.pvpRender(room))
        .catch(e => {
          // 방에서 쫓겨났거나(방이 닫힘) 인터넷이 끊긴 경우
@@ -4150,12 +4176,15 @@ class GameScene extends Phaser.Scene {
     const lives = room.lives || (CONFIG.pvpLivesPer * room.mode);
     const secs  = room.seconds || CONFIG.pvpTimeDefault;
     // 3초 세고 나서 시작한다. 시계도 그때부터 간다.
-    const startAt = this.time.now + CONFIG.pvpCountdown * 1000;
+    // ★ 시작 순간은 서버가 정한다(2026-12-17). 각자 '알아챈 순간' 부터 셌더니 화면마다 몇 초씩 달랐다.
+    //   this.time.now 를 쓰지 않는다 — 창이 가려져 있으면 멈춰 있던 옛 시각이라 그만큼 어긋난다.
+    const ck = this.pvpClock && this.pvpClock.code === room.code ? this.pvpClock : null;
+    const startAt = (ck ? ck.at : performance.now()) + CONFIG.pvpCountdown * 1000;
     this.pvp = {
       on: true, spectate: !!spectate, room, code: room.code, mode: room.mode,
       kind, team, foe: FOE(team), ships: {},
       lives: { 1: lives, 2: lives }, lives0: lives,
-      kills: { 1: 0, 2: 0 }, secs,
+      kills: { 1: 0, 2: 0 }, secs, rtt: ck ? ck.rtt : Infinity, tickAt: performance.now(), timeUp: 0,
       startAt, endAt: kind === 'time' ? startAt + secs * 1000 : Infinity,
       ended: false, posCd: 0, fireCd: 0, fireNetCd: 0, fireQ: [], respawnAt: 0, hudCd: 0, netErr: ''
     };
@@ -4205,7 +4234,7 @@ class GameScene extends Phaser.Scene {
       .then(() => {
         if(!this.pvp.on) return;
         NET.send(this.pvpHello());
-        ui.pvpNote('');
+        ui.pvpNote(spectate && !ck && SAVE.on() ? '화면마다 시계가 다를 수 있습니다 — sql/pvp.sql 을 다시 실행해 주세요' : '');
       })
       .catch(e => {
         this.pvp.netErr = String(e && e.message || '연결에 실패했습니다');
@@ -4213,10 +4242,19 @@ class GameScene extends Phaser.Scene {
       });
 
     // 선생님이 경기를 끝내거나 방을 닫았는지 가끔 확인한다
+    // (창이 가려져 update() 가 멈춰 있어도 이 확인은 돈다 — 시간이 다 된 것도 여기서 한 번 더 본다)
+    const P = this.pvp, mineOn = () => this.pvp === P && P.on && !P.ended;
+    if(this.pvpWatch) clearInterval(this.pvpWatch);
     this.pvpWatch = setInterval(() => {
-      SAVE.rpc('striker_room_state', {})
-        .then(r => { if(this.pvp.on && (!r || r.state !== 'playing')) this.pvpFinish(null, '선생님이 경기를 끝냈습니다'); })
-        .catch(() => {});
+      if(!mineOn()) return;
+      this.pvpCheckEnd(performance.now());
+      if(!mineOn()) return;
+      this.pvpRoomRpc('striker_room_state', {}).then(r => {
+        if(!mineOn()) return;
+        // ★ 방 번호까지 본다 — 새 경기가 시작되면 그 방을 내 방으로 착각해 영영 안 끝났다
+        if(r && r.code === P.code && r.state === 'playing'){ this.pvpSync(); return; }
+        this.pvpTold(r && r.code === P.code ? r.result : null, '선생님이 경기를 끝냈습니다');
+      }).catch(() => {});
     }, 4000);
   }
 
@@ -4299,7 +4337,7 @@ class GameScene extends Phaser.Scene {
     if(m.t === 'cards'){ this.pvpCardsOpen(m.list || [], m.vals || []); return; }
     if(m.t === 'pick'){ this.pvpCardPicked(m.n, m.i); return; }
     if(m.t === 'reveal'){ this.pvpCardsReveal(m.picks || {}, m.vals || []); return; }
-    if(m.t === 'end'){ this.pvpFinish(m.w, '선생님이 경기를 끝냈습니다'); return; }
+    if(m.t === 'end'){ this.pvpTold(m, P.timeUp ? '' : '선생님이 경기를 끝냈습니다'); return; }
     if(m.t === 'void'){ this.pvpVoid(false); return; }
 
     if(!sh){                                            // 소개를 못 받았어도 자리는 만든다
@@ -4319,6 +4357,7 @@ class GameScene extends Phaser.Scene {
       }
       if(!sh.alive) this.pvpRevive(sh);
     }
+    else if((m.t === 'f' || m.t === 'af') && this.pvpStale(sh, m)){ /* 밀린 탄 — 관전 화면에는 그리지 않는다 */ }
     else if(m.t === 'f'){
       // 묶어 보낸 자리들을 **쏜 간격 그대로** 뿌린다 (위력·개수·발사각은 묶음 전체가 같다).
       // 받은 순간 한꺼번에 뿌렸더니 여러 발이 겹쳐 한 덩어리로 보이고 그 사이가 비었다(2026-12-17 관전 화면).
@@ -4354,6 +4393,24 @@ class GameScene extends Phaser.Scene {
     else if(m.t === 'lz'){ sh.laser = !!m.on; }
     else if(m.t === 'd'){ this.pvpKill(sh); }
     else if(m.t === 'r'){ sh.hp = m.hp; sh.tx = m.x; sh.ty = this.pvpFlip(m.y); this.pvpRevive(sh); }
+  }
+
+  /* 관전 화면 — 밀린 탄 소식인가 (2026-12-17)
+     화면이 멈춘 동안(가려진 창)이나 통신이 막혔다 풀릴 때 밀린 탄을 모두 그리면 한꺼번에 쏟아져 보인다.
+     학생 화면은 그대로 그린다 — 창을 가려서 탄을 피하는 길이 생기지 않게.
+     at = 보낸 쪽의 시각. 두 기기의 시각은 서로 다르므로 '가장 빨리 온 것' 을 기준(off)으로 얼마나 늦었는지만 본다.
+     off 를 조금씩 따라가게 해서, 보낸 쪽이 새로고침해 시각이 바뀌어도 저절로 다시 맞는다. */
+  pvpStale(sh, m){
+    const P = this.pvp, now = performance.now();
+    if(!P.spectate) return false;
+    let late = 0;
+    if(m.at != null){
+      const off = now - m.at;
+      if(sh.off == null || off < sh.off || m.at < sh.offAt) sh.off = off;
+      late = off - sh.off;
+      sh.off += late * 0.05; sh.offAt = m.at;
+    }
+    return late > CONFIG.pvpLateMs || now - P.tickAt > CONFIG.pvpLateMs;
   }
 
   /* 남의 기체를 얼마나 흐리게 그릴지 — 스텔스가 켜져 있으면 내 화면에서와 같은 값을 쓴다.
@@ -4550,7 +4607,7 @@ class GameScene extends Phaser.Scene {
   // 레이저처럼 탄이 아닌 것에 맞았을 때도 여기로 온다 (피해 계산은 한 군데만)
   pvpTakeHit(dmg){
     const P = this.pvp;
-    if(!P || !P.on || P.dead || P.spectate || P.ended) return;
+    if(!P || !P.on || P.dead || P.spectate || P.ended || P.timeUp) return;
     if(this.time.now < this.invuln || this.god) return;
 
     if(this.shieldStacks > 0){                          // 보호막이 한 겹 벗겨진다
@@ -4756,9 +4813,9 @@ class GameScene extends Phaser.Scene {
   }
 
   /* ---------- 끝내기 ---------- */
-  pvpCheckEnd(){
+  pvpCheckEnd(now = this.time.now){
     const P = this.pvp;
-    if(!P.on || P.ended || this.time.now < P.startAt) return null;
+    if(!P.on || P.ended || now < P.startAt) return null;
 
     if(P.kind === 'life'){
       // 목숨을 다 쓰고 그 팀이 전부 쓰러지면 끝
@@ -4769,9 +4826,18 @@ class GameScene extends Phaser.Scene {
       return null;
     }
     // 타임어택 — 시간이 다 되면 격추 수로 가린다 (같으면 무승부)
-    if(this.time.now >= P.endAt){
-      const a = P.kills[1] || 0, b = P.kills[2] || 0;
-      return this.pvpFinish(a === b ? 0 : (a > b ? 1 : 2));
+    if(P.timeUp || now >= P.endAt){
+      // 학생은 멈추고 선생님 화면의 승패('end')를 잠깐 기다린다 — 마지막 순간의 격추로 화면마다 승패가 갈리지 않게.
+      if(!P.spectate){
+        if(!P.timeUp){
+          P.timeUp = now;
+          this.physics.world.pause();
+          const c = document.getElementById('pv-clock'); if(c) c.textContent = '0:00';
+          ui.pvpNote('시간 끝! 결과를 확인하는 중…');
+        }
+        if(now - P.timeUp < CONFIG.pvpVerdictMs) return null;
+      }
+      return this.pvpFinish(this.pvpJudgeNow());
     }
     return null;
   }
@@ -4812,13 +4878,34 @@ class GameScene extends Phaser.Scene {
     return pts;
   }
 
-  pvpFinish(winner, why){
+  // 선생님 화면이 정한 결과로 끝낸다 (res 가 없으면 내가 아는 격추·목숨으로 가린다)
+  pvpTold(res, why){
+    const P = this.pvp;
+    if(!P || !P.on || P.ended) return;
+    if(res){
+      if(res.k) P.kills = { 1: res.k[1] || 0, 2: res.k[2] || 0 };
+      if(res.l) P.lives = { 1: res.l[1] || 0, 2: res.l[2] || 0 };
+    }
+    this.pvpFinish(res && res.w != null ? res.w : this.pvpJudgeNow(), why, true);
+  }
+
+  // told = 남(선생님 화면·서버)이 알려 줘서 끝나는 것 — 그때는 다시 알리지 않는다
+  pvpFinish(winner, why, told){
     const P = this.pvp;
     if(!P.on || P.ended) return;
     P.ended = true; P.winner = winner;
-    // 통로가 끊긴 학생도 끝나도록 서버에도 '끝' 을 적어 둔다 (각자 4초마다 확인한다)
-    if(P.spectate && this.adminPw){
-      SAVE.rpc('striker_room_phase', { p_admin: this.adminPw, p_state: 'done' }).catch(() => {});
+    // ★ 선생님 화면이 심판이다 — 시간이 다 됐든 중단했든, 끝나면 승패를 모두에게 알린다(2026-12-17).
+    //   소식을 놓친 학생도 끝나도록 서버에도 '끝' 과 승패를 적어 둔다 (각자 4초마다 확인한다)
+    if(P.spectate && !told){
+      // 격추 수와 남은 목숨도 같이 — 보상이 그 차이로 정해지므로 승패만 같아서는 포인트가 달라진다
+      const res = { w: winner, k: P.kills, l: P.lives };
+      NET.sure(Object.assign({ t: 'end' }, res));
+      if(this.adminPw){
+        const a = { p_admin: this.adminPw, p_state: 'done' };
+        SAVE.rpc('striker_room_phase', Object.assign({ p_result: res }, a))
+          .catch(() => SAVE.rpc('striker_room_phase', a))       // 옛 pvp.sql 에는 p_result 칸이 없다
+          .catch(() => {});
+      }
     }
     if(this.pvpWatch){ clearInterval(this.pvpWatch); this.pvpWatch = null; }
     if(P.cd){ P.cd.destroy(); P.cd = null; }
@@ -4834,7 +4921,7 @@ class GameScene extends Phaser.Scene {
       if(this.pvpAfter) clearInterval(this.pvpAfter);
       this.pvpAfter = setInterval(() => {
         SAVE.rpc('striker_room_state', {})
-          .then(r => { if(!r) this.pvpLeaveMatch(); })   // 방이 사라지면 그때 나간다
+          .then(r => { if(this.pvp === P && (!r || r.code !== P.code)) this.pvpLeaveMatch(); })   // 방이 사라졌거나 새 방이면 나간다
           .catch(() => {});
       }, 4000);
     }
@@ -4873,9 +4960,7 @@ class GameScene extends Phaser.Scene {
       award: () => {
         ui.hide();
         if(!P.on || P.ended) return;
-        const w = this.pvpJudgeNow();
-        NET.sure({ t: 'end', w });
-        this.pvpFinish(w, '선생님이 경기를 중단했습니다');
+        this.pvpFinish(this.pvpJudgeNow(), '선생님이 경기를 중단했습니다');
       },
       // ② 없었던 판으로 하고 방까지 닫는다 (보상 없음)
       voidIt: () => {
@@ -5033,6 +5118,11 @@ class GameScene extends Phaser.Scene {
   pvpUpdate(time, delta){
     const P = this.pvp;
     if(!P.on) return;
+    P.tickAt = performance.now();        // 화면이 살아 있다는 표시 (pvpStale 이 본다)
+    // Phaser 는 클릭하지 않은 창(포커스 없음)에서 한 프레임을 길어야 1/60초로 쳐서, 느린 기기면 게임이 몇 배 느리게
+    // 흐르고 탄이 쌓인다(2026-12-17, 모니터 두 대로 관전할 때). 경기에서는 언제나 실제 시간대로 흐르게 한다.
+    this.game.loop.inFocus = true; this.game.loop._coolDown = 0;
+    if(P.timeUp){ this.pvpCheckEnd(); return; }        // 시간이 다 됐다 — 승패를 기다리는 중
 
     // 시작 전 — 숫자만 세고 아무도 움직이지 않는다. 모든 기체가 깜빡이고 무적이다.
     if(time < P.startAt){
@@ -5114,7 +5204,7 @@ class GameScene extends Phaser.Scene {
         const mis = P.misQ && P.misQ.length;
         if((P.fireQ && P.fireQ.length) || mis){
           // 셋째 칸은 '보내기 몇 ms 전에 쐈는지' 로 바꿔 보낸다 — 받는 쪽이 쏜 간격 그대로 그린다
-          const msg = { t:'f', p:(P.fireQ || []).map(q => [q[0], q[1], Math.round(time - q[2])]), d:P.fireD, c:P.fireC, s:P.fireS, tm:P.team };
+          const msg = { t:'f', at:Math.round(time), p:(P.fireQ || []).map(q => [q[0], q[1], Math.round(time - q[2])]), d:P.fireD, c:P.fireC, s:P.fireS, tm:P.team };
           if(mis){ msg.ms = P.misQ; msg.md = P.misD; P.misQ = []; }   // 유도탄도 같은 소식에 얹는다 (통신량 아끼기)
           NET.send(msg);
           P.fireQ = [];
@@ -6119,7 +6209,7 @@ class GameScene extends Phaser.Scene {
       }
       a.setData('cd', cd);
     });
-    if(shots.length) NET.send({ t:'af', p: shots, d: dmg, tm: this.pvp.team });
+    if(shots.length) NET.send({ t:'af', at: Math.round(this.time.now), p: shots, d: dmg, tm: this.pvp.team });
   }
 
   // 레이저포 — 기체가 지나온 x 자취를 따라 그려서 움직이면 출렁이게 한다
