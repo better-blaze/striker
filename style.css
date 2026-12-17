@@ -788,6 +788,12 @@ body.pvpwide .notes{display:none}
 .namein.pw.big{font-size:30px;letter-spacing:.45em;padding:14px 10px;text-indent:.45em}
 .roomsub.wait{color:var(--amber);margin-top:12px}
 
+/* 접속 차단 화면 (2026-12-17) — 선생님이 teacher.html 에서 '접속 차단' 을 누르면 뜬다 */
+.blockcard .tag{color:var(--bad)}
+.blockcard .blockicon{font-size:64px;line-height:1;margin:4px 0 10px;animation:blockShake .6s ease-out 1}
+.blockcard h2{color:var(--bad)}
+@keyframes blockShake{0%{transform:scale(.4) rotate(-12deg);opacity:0}60%{transform:scale(1.15) rotate(6deg);opacity:1}100%{transform:none}}
+
 /* =====================================================================
    글씨 크게 — 2026-12-06 선생님 요청 ("글자가 작아서 잘 안 보인다, 1.5배 정도")
    한글 글씨는 약 1.5배, 넓적한 픽셀 글꼴(숫자·영문)은 칸을 넘지 않게 약 1.3배로 키웠다.
@@ -940,3 +946,27 @@ body.pvpwide .notes{display:none}
   .q{font-size:21px}
   .choice{font-size:17px;padding:11px 12px}
 }
+
+/* ===================== 터치 조작 (2026-12-17) ===================== */
+/* 조이스틱을 잡고 있는 동안 화면이 밀리거나, 길게 눌러 글자가 선택되지 않게 */
+#game,#game canvas,.ibtn,.pausebtn,.pvsp{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btn.ctlbtn{margin-top:10px}
+.btn.ctlbtn b{color:var(--cyan)}
+.savenote.ctlnote{margin:6px 0 0;text-align:center}
+
+/* ===================== 출석 카드 (2026-12-17) ===================== */
+.btn.attendbtn{margin-top:10px;border-color:rgba(255,194,71,.5);color:var(--amber)}
+.attendbtn em{font-style:normal;font-size:.75em;opacity:.75}
+.namein.attcode{font-size:34px;text-align:center;letter-spacing:.3em;text-indent:.3em;padding:12px 10px}
+.namein.attcode::placeholder{font-size:18px;letter-spacing:0}
+.namein.attcode.wrong{border-color:var(--bad);animation:attShake .35s ease}
+@keyframes attShake{25%{transform:translateX(-8px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+.bcard.attcard{padding:26px 2px 12px}
+.bcard.attcard .bface{font-size:24px;color:var(--cyan)}
+.bcard.attcard.open{animation:attFlip .45s ease-out}
+.bcard.attcard.open .bface{font-size:18px;color:var(--ink-dim)}
+.bcard.attcard.open.mine{transform:translateY(-6px)}
+.bcard.attcard.open.mine .bface{font-size:21px;color:var(--amber)}
+.bcard.attcard.mine .bwho{color:var(--amber)}
+@keyframes attFlip{from{transform:rotateY(90deg)}}
+@media (prefers-reduced-motion:reduce){.namein.attcode.wrong,.bcard.attcard.open{animation:none}}

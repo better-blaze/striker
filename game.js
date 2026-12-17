@@ -46,6 +46,9 @@ const CONFIG = {
   fireBpm: 180,           // 분당 발사 수. 발사 간격(ms) = 60000 / bpm
   invulnMs: 650,          // 피격 후 무적 시간
   moveSpeed: 330,         // 키보드로 움직이는 속도 (초당 몇 px). 화면 가로가 480px 입니다.
+  // --- 가상 조이스틱 (2026-12-17, 손가락 터치일 때만) ---
+  joyRadius: 62,          // 손가락을 이만큼(px) 밀면 최고 속도(moveSpeed). 작을수록 조금만 밀어도 빨라진다
+  joyDead: 7,             // 이만큼까지는 안 움직인다 (손 떨림)
   dragEase: 0.22,         // 손가락으로 끌 때 따라오는 정도 (1에 가까울수록 즉각 반응)
 
   // --- 충돌 ---
@@ -78,6 +81,11 @@ const CONFIG = {
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
+  pvpBulletMul: 0.8,      // PvP 에서 모든 기체(지원 폭격기 포함)의 탄 속도 = 혼자 하기의 이 배 (2026-12-17 선생님 요청 — 못 피한다)
+  pvpMissileSpeed: 300,   // PvP 유도탄의 최고 속도(px/s). 혼자 하기(440)보다 느리다 — 피할 수 있게
+  pvpMissileTurn: 0.0016, // PvP 유도탄이 방향을 트는 정도(라디안/ms). 크면 못 피한다 (혼자 하기는 0.0052)
+  pvpRepairMin: 10,       // 시그너스의 수리 — PvP 에서 우리 팀 모두가 최대 HP 의 이 %부터
+  pvpRepairMax: 20,       //   이 %까지 중 무작위로 회복한다
   pvpBombMul: 4,          // PvP 에서 B52 폭탄이 상대 팀 모두에게 주는 피해 = d × 이 값 (방어력은 따로 뺀다)
   pvpHpMul: 2,            // 대전에서는 HP 를 이 배수로 늘린다.
                           //   봇 둘을 한 줄에 세워 재 보니 업그레이드 0단계끼리는 초당 15 피해였다.
@@ -101,7 +109,7 @@ const CONFIG = {
   pvpTimeDefault: 120,    // 타임어택 기본 제한 시간(초) — 선생님이 방을 열 때 고칠 수 있다
   pvpTimeMin: 30, pvpTimeMax: 600,
   // 보상 — 진 팀 = pvpRewardBase × (1 − 격차율)², 이긴 팀 = 진 팀 + pvpWinBonus
-  pvpRewardBase: 400,
+  pvpRewardBase: 500,     // 2026-12-17 선생님 요청 400 → 500
   pvpWinBonus: 100,
   dropRate: 0.40,         // 적을 잡았을 때 동전이 떨어질 확률
   // --- 아이템 드롭 (2026-12-06 선생님 요청) ---
@@ -158,13 +166,25 @@ const CONFIG = {
   //   예) 위버: 11웨이브 5% → 13웨이브 9% → 15웨이브 14% → 18웨이브부터 20%
   newEnemyStart: 0.25,
   newEnemyRampWaves: 8,
+  // --- 가장자리로도 내려오는 적 (2026-12-17 선생님 요청) ---
+  // 예전에는 적이 벽에서 46px 안쪽부터만 나와서, 양쪽 끝에 붙어 가만히 있으면 거의 안 맞았다.
+  // 이 비율만큼은 왼쪽 끝이나 오른쪽 끝 줄(벽에서 edgeLaneMin~edgeLaneMax px)로 내려온다 (양쪽 반반).
+  edgeSpawnPct: 0.2,
+  edgeLaneMin: 20,
+  edgeLaneMax: 34,
 
   // --- 특수기능 ---
   laserSec: 10,           // 레이저포 지속 시간(초)
-  laserMul: 7,            // 레이저 피해 = d × 이 값 (1초 동안 들어가는 양)
+  laserMul: 8,            // 레이저 피해 = d × 이 값 (1초 동안 들어가는 양) — 2026-12-17 선생님 요청 7 → 8
   stealthSec: 10,         // 스텔스 무적 시간(초)
   stealthWarnSec: 2,      // 스텔스가 끝나기 몇 초 전부터 깜빡여 알려 줄지
   empSec: 10,             // EMP 로 적이 못 쏘는 시간(초)
+  empSlowDiv: 1.5,        // EMP 동안 적기가 내려오는 속도를 이 수로 나눈다 = 1.5배 느리게 (2026-12-17, PvP 는 그대로)
+  // --- 기체 고유 능력 (2026-12-17) — 버튼 없이 저절로 일어난다. 혼자 하기·PvP 둘 다 ---
+  autoMissileSec: 3,      // 타이푼: 이 간격(초)마다 유도탄 1발
+  autoMissilePerPower: 0.2, //       공격력 업그레이드 1단계마다 간격이 이만큼(초) 짧아진다 → 6단계면 1.8초
+  autoMissileMul: 4,      //         저절로 나가는 유도탄의 위력 = d × 이 값 (아이템 유도탄과 같다)
+  autoShieldSec: 15,      // 시그너스: 보호막이 하나도 없으면 이 시간(초) 뒤 1겹 생긴다 (2겹으로 쌓이지는 않는다)
   supportCount: 3,        // 지원 요청으로 뜨는 폭격기 수
   supportHp: 2,           // 폭격기 한 대가 버티는 피격 횟수
   supportMul: 1,          // 폭격기 탄 피해 = d × 이 값
@@ -298,7 +318,7 @@ const FOE = t => (t === 1 ? 2 : 1);
 
 /* 이 파일의 판 번호. 경기에 들어갈 때 서로 알려 주고, 다르면 화면에 알린다.
    학교 컴퓨터는 옛 game.js 를 캐시에 들고 있는 일이 잦아서 — 그러면 새 기능이 통째로 안 보인다. */
-const GAME_VER = '2026-12-05d';
+const GAME_VER = '2026-12-17a';
 
 /* 경기 방식 — 방을 열 때 선생님이 고른다.
    life : 시간 제한 없이, 팀이 나눠 쓰는 목숨(인원 × CONFIG.pvpLivesPer)을 먼저 0으로 만든 쪽이 이긴다.
@@ -451,6 +471,19 @@ const SAVE = {
     } catch(e){}
     return out.sort();
   },
+  // 터치 조작 방법 — 'joy'(조이스틱, 기본) | 'follow'(손가락 따라오기). 사람이 아니라 이 기기에 기억한다.
+  ctl: null,
+  getCtl(){
+    if(!this.ctl){
+      try { this.ctl = localStorage.getItem('striker.ctl') === 'follow' ? 'follow' : 'joy'; }
+      catch(e){ this.ctl = 'joy'; }
+    }
+    return this.ctl;
+  },
+  setCtl(v){
+    this.ctl = v === 'follow' ? 'follow' : 'joy';
+    try { localStorage.setItem('striker.ctl', this.ctl); } catch(e){}
+  },
   lastName(){ try { return localStorage.getItem('striker.lastName') || ''; } catch(e){ return ''; } },
 
   /* ----- 서버 저장 (Supabase REST) ----- */
@@ -561,18 +594,29 @@ const SAVE = {
   // 6) 접속 차단 확인 (2026-12-17) — 선생님이 teacher.html 에서 '접속 차단' 을 켜 두었으면 true.
   //    서버가 없거나·답이 없으면 false(막지 않는다 — 인터넷이 잠깐 끊겼다고 쫓아내지 않는다).
   //    서버에 함수가 없으면(옛 SQL) 404 를 한 번 보고 그 뒤로는 묻지 않는다.
-  lockOff: false,
-  async locked(){
-    if(!this.on() || this.lockOff) return false;
+  //    돌려주는 값:  '' = 막히지 않음 · 'all' = 모두 막힘 · 'one' = 이 이름의 학생만 막힘 (2026-12-17)
+  lockOff: false, blockOff: false,
+  async locked(name){
+    if(!this.on() || this.lockOff) return '';
     try {
+      if(name && !this.blockOff){                       // 이름을 알면 '이 학생만 막혔는지' 까지 한 번에 묻는다
+        try {
+          const b = await this.rpc('striker_block_get', { p_name: name });
+          return b && b.blocked ? 'one' : b && b.locked ? 'all' : '';
+        } catch(e){
+          if(!/HTTP 404|PGRST202/.test(e.message)) throw e;
+          this.blockOff = true;                         // 옛 SQL — 아래의 '모두 막힘' 만 묻는다
+          console.warn('[접속 막기] 서버에 striker_block_get 이 없습니다 — sql/setup.sql 을 다시 실행해 주세요.');
+        }
+      }
       const r = await this.rpc('striker_lock_get', {});
-      return !!(r && r.locked);
+      return r && r.locked ? 'all' : '';
     } catch(e){
       if(/HTTP 404|PGRST202/.test(e.message)){
         this.lockOff = true;
         console.warn('[접속 차단] 서버에 striker_lock_get 이 없습니다 — sql/setup.sql 을 다시 실행해 주세요.');
       }
-      return false;
+      return '';
     }
   },
 
@@ -737,6 +781,8 @@ const SLOTS = [
    hp       : 기본 최대 HP            speedMul : 이동 속도 배수 (CONFIG.moveSpeed 기준)
    discount : 업그레이드 가격 할인     special  : 그 기체만 쓰는 특수기능 (없으면 null)
    magnet   : true 면 가까운 동전을 끌어온다 (거리·세기는 CONFIG.magnetRange/Min/Max)
+   autoMissile : true 면 유도탄이 저절로 나간다 (CONFIG.autoMissile…)
+   autoShield  : true 면 보호막이 없을 때 저절로 생긴다 (CONFIG.autoShieldSec)
    ========================================================================== */
 const SHIPS = {
   striker:  { name:'스트라이커', tex:'player',   hp:100, speedMul:1.00, cost:0,    discount:0,
@@ -754,25 +800,39 @@ const SHIPS = {
               desc:'특수기능이 없는 대신 가까운 동전을 자석처럼 끌어옵니다 (200px 안, 가까울수록 빠르게).' },
   b52:      { name:'B52',        tex:'shipB2',   hp:100, speedMul:1.00, cost:1000, discount:0,
               special:'bomb',
-              desc:'특수기능이 폭탄입니다 — 3번(폭탄)을 눌러도 5번(특수)을 눌러도 폭탄이 터집니다. PvP 에서도 한 목숨에 한 번 씁니다.' }
+              desc:'특수기능이 폭탄입니다 — 3번(폭탄)을 눌러도 5번(특수)을 눌러도 폭탄이 터집니다. PvP 에서도 한 목숨에 한 번 씁니다.' },
+  // 2026-12-17 선생님 요청으로 더한 두 기체
+  typhoon:  { name:'타이푼',     tex:'shipTy',   hp:100, speedMul:1.00, cost:1000, discount:0,
+              special:'missile', autoMissile:true,
+              desc:`${CONFIG.autoMissileSec}초마다 유도탄이 1발씩 저절로 나갑니다. 공격력을 1단계 올릴 때마다 ${CONFIG.autoMissilePerPower}초씩 빨라집니다.` },
+  cygnus:   { name:'시그너스',   tex:'shipCg',   hp:100, speedMul:1.00, cost:1000, discount:0,
+              special:'repair',  autoShield:true,
+              desc:`보호막이 없으면 ${CONFIG.autoShieldSec}초 뒤 1겹이 저절로 생깁니다. 특수기능은 수리 — PvP 에서는 우리 팀 모두를 고칩니다.` }
 };
 
 /* 기체 특수기능 — 다 썼을 때(0개)만 웨이브 시작 때 1개 공짜로 채워지고(아래 rechargeSpecial),
    상점에서 더 살 수 있다. 값은 표의 cost 가 아니라 itemPrice('special', …) 로 모두 같다(2026-12-07). */
+// slot : 이 아이템 버튼과 같은 기능이라는 뜻 — PvP 에서는 그 번호를 눌러도 특수기능이 나간다 (B52 = 3번 폭탄)
 const SPECIALS = {
   laser:   { name:'레이저포',  icon:'≣', max:3,
-             desc:'10초간 앞으로 레이저를 쏩니다. 기체를 움직이면 줄처럼 출렁입니다 · 초당 7d' },
+             desc:'10초간 앞으로 레이저를 쏩니다. 기체를 움직이면 줄처럼 출렁입니다 · 초당 ' + CONFIG.laserMul + 'd' },
   stealth: { name:'스텔스',    icon:'◌', max:3,
              desc:'10초간 모습을 감추고 무적이 됩니다 · 끝나기 2초 전부터 깜빡입니다' },
   support: { name:'지원 요청', icon:'✚', max:3,
              desc:'폭격기 3대가 앞을 막아 주고 같이 싸웁니다 · 공격 1d · 각 2번 맞으면 터집니다' },
   emp:     { name:'EMP',       icon:'⌁', max:3,
-             desc:'10초간 모든 적이 총을 쏘지 못합니다' },
+             desc:'10초간 적기가 총을 쏘지 못하고 ' + CONFIG.empSlowDiv + '배 느리게 내려옵니다' },
   // B52 — 특수기능 자체가 폭탄이다. 효과는 아이템 폭탄(ITEMS.bomb)과 똑같다(bombBlast 한 함수를 같이 쓴다).
   //   보유 수는 아이템 폭탄과 따로 센다: 3번은 산 폭탄(inv.bomb), 5번은 특수 폭탄(specials.bomb).
   //   값은 다른 특수기능과 같다 — itemPrice("special", …) (2026-12-07).
-  bomb:    { name:'폭탄 투하', icon:'◉', max:3,
-             desc:'화면의 모든 적에게 4d · 적 탄도 전부 지움 · PvP 에서는 상대 팀 전원에게 피해' }
+  bomb:    { name:'폭탄 투하', icon:'◉', max:3, slot:'bomb',
+             desc:'화면의 모든 적에게 4d · 적 탄도 전부 지움 · PvP 에서는 상대 팀 전원에게 피해' },
+  // 타이푼 — 아이템 유도탄과 똑같이 3발 (launchMissile3 을 같이 쓴다). 보유 수는 따로 센다.
+  missile: { name:'유도탄 발사', icon:'⋀', max:3, slot:'missile3',
+             desc:'유도탄 3발을 0.4초 간격으로 · 각 ' + CONFIG.missile3Mul + 'd' },
+  // 시그너스 — 아이템 수리와 똑같이 회복 (healNow 를 같이 쓴다). 보유 수는 따로 센다.
+  repair:  { name:'긴급 수리', icon:'＋', max:3, slot:'refuel',
+             desc:`HP ${CONFIG.refuelHeal} 회복 · PvP 에서는 우리 팀 모두가 HP 의 ${CONFIG.pvpRepairMin}~${CONFIG.pvpRepairMax}% 를 회복` }
 };
 
 // 기체 특수기능(SPECIALS) 보유 수를 전부 0으로 — 새 특수기능을 더해도 여기 하나만 보면 된다.
@@ -780,6 +840,11 @@ const SPECIALS = {
 //  새 특수기능을 추가할 때마다 세 곳을 빠짐없이 고쳐야 했다 — B52 를 더하며 이렇게 바꿨다.)
 function zeroSpecials(){
   return Object.fromEntries(Object.keys(SPECIALS).map(k => [k, 0]));
+}
+
+// 타이푼의 유도탄이 저절로 나가는 간격(ms) — 공격력 단계가 오를수록 짧아진다 (아무리 빨라도 0.5초)
+function autoMissileMs(powerLv){
+  return Math.max(500, Math.round((CONFIG.autoMissileSec - powerLv * CONFIG.autoMissilePerPower) * 1000));
 }
 
 // 보호막 — 버튼 없이 자동으로 막아 준다. 겹칠수록 바깥에 고리가 하나씩 붙는다.
@@ -806,7 +871,8 @@ const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HELP_CONTROLS = `
   <ul>
     <li><b>이동</b> — <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 또는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.
-      태블릿·휴대폰은 화면을 손가락으로 끌면 기체가 따라옵니다.</li>
+      태블릿·휴대폰은 화면 <b>아무 곳이나 누르면 그 자리에 조이스틱</b>이 생깁니다. 조금 밀면 천천히, 끝까지 밀면 빠르게 움직입니다.
+      멈춤 화면에서 <b>손가락 따라오기</b>로 바꿀 수 있습니다(PvP 는 모두 조이스틱).</li>
     <li><b>발사</b> — 자동입니다. 피하는 데만 집중하세요.</li>
     <li><b>아이템</b> — 화면 맨 위 버튼을 누르거나 숫자 키
       <kbd>1</kbd> 수리 · <kbd>2</kbd> 유도탄 · <kbd>3</kbd> 폭탄 · <kbd>4</kbd> 원자폭탄 · <kbd>5</kbd> 기체 특수기능.
@@ -814,6 +880,7 @@ const HELP_CONTROLS = `
     <li><b>멈춤</b> — <kbd>Space</kbd> 또는 아이템 줄 아래 오른쪽의 멈춤 버튼. 멈춘 화면에서 상점·PvP 로 갈 수 있고, 그때 저장됩니다.</li>
     <li><b>동전</b> — 적을 잡으면 떨어집니다. <b>주워야</b> 포인트가 됩니다.
       가끔 동전 대신 <b>아이템</b>이 떨어지니 놓치지 마세요.</li>
+    <li><b>출석 카드</b> — 선생님이 알려 주는 <b>오늘의 두 글자 코드</b>를 넣으면 카드 5장 중 한 장을 골라 포인트를 받습니다(하루 한 번).</li>
     <li><b>퀴즈</b> — 웨이브를 정리하면 나옵니다. 맞히면 포인트, 퀴즈 화면에서는 숫자 키로 보기를 고릅니다.</li>
   </ul>`;
 
@@ -825,6 +892,7 @@ const HELP_PVP = `
     <li><b>팀라이프</b> — 상대 팀 목숨을 먼저 다 없애면 승리. <b>타임어택</b> — 정한 시간 동안 더 많이 격추한 팀이 승리.</li>
     <li>격추되면 팀 목숨이 하나 줄고 4초 뒤 다시 나옵니다.</li>
     <li>아이템은 쓰지 않습니다. <b>기체 특수기능</b>만 한 목숨에 한 번(<kbd>5</kbd>) 쓸 수 있고(격추된 뒤 다시 태어나면 다시 채워집니다), 업그레이드와 보호막은 그대로 쓰입니다.</li>
+    <li><b>시그너스</b>의 수리는 우리 팀 모두의 HP 를 채워 주고, <b>타이푼</b>의 유도탄은 상대를 따라가지만 느려서 피할 수 있어요.</li>
     <li>경기가 끝나면 <b>진 팀도 포인트</b>를 받습니다. 접전일수록 많이 받고, 매너 있게 인사하면 <b>보너스 카드</b>를 받을 수도 있어요.</li>
   </ul>`;
 
@@ -921,10 +989,15 @@ const ui = {
         <span class="icount">0</span>
       </button>`).join('');
   },
+  // 전투 중에 누르는 버튼 — 손가락이 닿는 순간 바로 반응한다.
+  // ★ 한 손가락으로 조이스틱을 잡고 있으면 휴대폰 브라우저가 다른 손가락의 click 을 안 보낸다. 그래서 touchstart 로 받는다.
+  //   preventDefault 로 뒤따르는 click 을 막으므로 두 번 눌리지 않는다 (멈춤 화면의 버튼이 같이 눌리는 일도 없다).
+  bindTap(b, fn){
+    b.onclick = e => { e.preventDefault(); if(!b.disabled) fn(); };
+    b.addEventListener('touchstart', e => { e.preventDefault(); if(!b.disabled) fn(); }, { passive:false });
+  },
   bindItems(fn){
-    this.barEl.querySelectorAll('.ibtn').forEach(b => {
-      b.onclick = e => { e.preventDefault(); if(!b.disabled) fn(b.dataset.slot); };
-    });
+    this.barEl.querySelectorAll('.ibtn').forEach(b => this.bindTap(b, () => fn(b.dataset.slot)));
   },
   setItems(counts, shieldStacks, special){
     this.barEl.querySelectorAll('.ibtn').forEach(b => {
@@ -953,8 +1026,9 @@ const ui = {
       b.innerHTML = '<span>II</span>멈춤';
       b.title = '잠시 멈추기';
       document.querySelector('.stage').appendChild(b);
+      this.bindTap(b, () => this.onPause());
     }
-    b.onclick = e => { e.preventDefault(); fn(); };
+    this.onPause = fn;
   },
   showPauseBtn(on){
     const b = document.getElementById('pausebtn');
@@ -974,12 +1048,19 @@ const ui = {
           <button class="btn ghost" id="btn-pshop">상점</button>
           <button class="btn ghost" id="btn-ppvp">PvP 대전${s.pvp ? '' : ' <em>(서버 필요)</em>'}</button>
         </div>
+        <button class="btn ghost ctlbtn" id="btn-ctl"></button>
+        <p class="savenote ctlnote">손가락으로 터치할 때만 쓰입니다 · PvP 는 공평하게 모두 조이스틱</p>
         <div class="subbtns"><button class="btn ghost sm" id="btn-ptitle">그만하고 처음 화면으로</button></div>
       </div>`);
     const r = document.getElementById('btn-resume');
     // 계속하기 버튼에 포커스를 주지 않는다 — 스페이스로 멈췄을 때 그 스페이스를 떼는 순간(keyup)
     // 포커스된 버튼이 눌려 바로 다시 시작돼 버린다. 키는 아래 bindKeys 로 받는다.
     r.onclick = () => { this.hide(); h.resume(); };
+    // 조작 바꾸기 — 누를 때마다 조이스틱 ↔ 손가락 따라오기
+    const ctl = document.getElementById('btn-ctl');
+    const drawCtl = () => { ctl.innerHTML = '조작 : <b>' + (SAVE.getCtl() === 'joy' ? '조이스틱' : '손가락 따라오기') + '</b> ⇄'; };
+    drawCtl();
+    ctl.onclick = () => { SAVE.setCtl(SAVE.getCtl() === 'joy' ? 'follow' : 'joy'); drawCtl(); ctl.blur(); };
     document.getElementById('btn-pshop').onclick  = () => { this.hide(); h.shop(); };
     document.getElementById('btn-ppvp').onclick   = () => { this.hide(); h.pvp(); };
     document.getElementById('btn-ptitle').onclick = () => { this.hide(); h.title(); };
@@ -1147,13 +1228,15 @@ const ui = {
 
   // 접속 차단 화면 (2026-12-17) — 선생님이 풀어 주면 저절로 이름 입력으로 넘어간다.
   // '다시 확인' 은 기다리지 못하는 학생을 위한 버튼이다. onRetry 가 true 를 돌려주면 다음 화면으로 넘어간 것.
-  blocked(onRetry){
+  // why = 'one' 이면 이 학생만 막힌 것 (name 은 그 이름), 아니면 모두 막힌 것
+  blocked(onRetry, why, name){
+    const one = why === 'one';
     this.show(`
       <div class="card blockcard">
         <span class="tag">LOCKED</span>
         <div class="blockicon">🔒</div>
-        <h2>지금은 접속할 수 없습니다</h2>
-        <p class="sub">선생님이 접속을 막아 두었습니다. 하던 기록은 저장되었습니다.<br>
+        <h2>${one ? esc(name) + ' 님은 ' : ''}지금은 접속할 수 없습니다</h2>
+        <p class="sub">선생님이 ${one ? '<b>이 이름의</b> ' : ''}접속을 막아 두었습니다. 하던 기록은 저장되었습니다.<br>
           선생님이 풀어 주시면 <b>저절로</b> 다시 들어갈 수 있습니다.</p>
         <p class="namemsg" id="blk-msg"></p>
         <button class="btn ghost" id="btn-blk">다시 확인</button>
@@ -1203,6 +1286,7 @@ const ui = {
           <button class="btn ghost" id="btn-shop">상점 들르기</button>
           <button class="btn ghost" id="btn-pvp">PvP 대전${s.pvp ? '' : ' <em>(서버 필요)</em>'}</button>
         </div>
+        <button class="btn ghost attendbtn" id="btn-attend">🎴 출석 카드 받기${s.pvp ? '' : ' <em>(서버 필요)</em>'}</button>
         <div class="subbtns">
           <button class="btn ghost sm" id="btn-pw">비밀번호 바꾸기</button>
         </div>
@@ -1221,9 +1305,101 @@ const ui = {
     document.getElementById('btn-pvp').onclick  = () => { this.hide(); onStart('pvp'); };
     document.getElementById('btn-shop').onclick = () => { this.hide(); onStart('shop'); };
     document.getElementById('btn-pw').onclick = () => { this.hide(); onStart('pw'); };
+    document.getElementById('btn-attend').onclick = () => { this.hide(); onStart('attend'); };
     // '이름 바꾸기' 버튼은 2026-12-06 선생님 요청으로 뺐다 (onStart('name') 갈래는 남겨 둔다)
     this.bindHelp('btn-help', 'help-box');
     this.bindKeys(e => { if(e.key===' '||e.key==='Enter'){ e.preventDefault(); b.click(); } });
+  },
+
+  /* ================= 출석 카드 (2026-12-17) ================= */
+
+  // 안내만 하는 화면 (코드가 아직 없음 · 서버 없음 · 오류)
+  attendMsg(title, text, onBack){
+    this.show(`
+      <div class="card">
+        <span class="tag">ATTENDANCE</span>
+        <h2>${esc(title)}</h2>
+        <p class="sub">${esc(text)}</p>
+        <button class="btn" id="btn-att-out">돌아가기</button>
+      </div>`);
+    document.getElementById('btn-att-out').onclick = () => { this.hide(); onBack(); };
+    this.unbindKeys();
+  },
+
+  // 오늘의 코드 넣기. onTry(코드) 는 '' (맞음 — 다음 화면으로 넘어갔다) 또는 안 되는 이유를 돌려준다
+  attendCode(onTry, onBack){
+    this.show(`
+      <div class="card">
+        <span class="tag">ATTENDANCE</span>
+        <h2>오늘의 출석 코드</h2>
+        <p class="sub">선생님이 알려 주신 <b>두 글자</b>를 넣으면 카드 5장 중 한 장을 고를 수 있습니다. 하루에 한 번만 받을 수 있어요.</p>
+        <input class="namein attcode" id="att-in" type="text" maxlength="6" autocomplete="off" placeholder="두 글자">
+        <p class="namemsg" id="att-msg"></p>
+        <button class="btn" id="btn-att-ok">확인</button>
+        <div class="subbtns"><button class="btn ghost sm" id="btn-att-out">돌아가기</button></div>
+      </div>`);
+    const input = document.getElementById('att-in'), msg = document.getElementById('att-msg');
+    const btn = document.getElementById('btn-att-ok');
+    let busy = false;
+    const go = async () => {
+      if(busy) return;
+      const code = normAnswer(input.value);          // 빈칸·전각·대소문자 차이는 무시한다 (단답형과 같은 규칙)
+      if(!code){ msg.className = 'namemsg'; msg.textContent = '코드를 넣어 주세요.'; input.focus(); return; }
+      busy = true; btn.disabled = true;
+      msg.className = 'namemsg wait'; msg.textContent = '확인하는 중…';
+      const why = await onTry(code);
+      if(!why) return;
+      busy = false; btn.disabled = false;
+      msg.className = 'namemsg'; msg.textContent = why;
+      input.classList.remove('wrong'); void input.offsetWidth; input.classList.add('wrong');
+      input.focus(); input.select();
+    };
+    input.focus();
+    // 한글을 조합하는 중(isComposing)의 엔터는 무시한다 — 마지막 글자가 빠진 채 넘어간다
+    input.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); go(); } });
+    btn.onclick = go;
+    document.getElementById('btn-att-out').onclick = () => { this.hide(); onBack(); };
+    this.unbindKeys();
+  },
+
+  // 카드 다섯 장. d.cards 가 없으면 아직 뒷면 — onPick(번호) 이 결과 { cards, pick, pts } 를 돌려주면 뒤집는다.
+  // (뒷면일 때는 서버가 값을 아예 안 보내므로, 화면을 뜯어봐도 무엇이 좋은 카드인지 알 수 없다)
+  attendCards(d, onPick, onBack){
+    const open = Array.isArray(d.cards);
+    const cards = [0, 1, 2, 3, 4].map(i => `
+      <button class="bcard attcard${open ? ' open' : ''}${open && d.pick === i ? ' mine' : ''}" data-i="${i}" ${open ? 'disabled' : ''}>
+        <span class="bface">${open ? '+' + (+d.cards[i]) : '?'}</span>
+        <span class="bwho">${open ? (d.pick === i ? '내 카드' : 'P') : (i + 1) + '번'}</span>
+      </button>`).join('');
+    this.show(`
+      <div class="card">
+        <span class="tag">ATTENDANCE</span>
+        <h2>${open ? (d.old ? '오늘은 이미 받았습니다' : '출석 카드 공개!') : '카드 한 장을 고르세요'}</h2>
+        <p class="sub">${open ? '내일 새 코드로 또 받을 수 있습니다.'
+          : '카드 순서는 <b>사람마다 다릅니다</b> — 친구가 고른 번호를 따라 해도 소용없어요. 한 번 고르면 바꿀 수 없습니다.'}</p>
+        <div class="bcards">${cards}</div>
+        ${open ? `<div class="earn"><b>+${(+d.pts).toLocaleString()} P</b>
+          <span class="total">${d.old ? '오늘 받은 출석 포인트' : '보유 포인트에 더했습니다'}</span></div>` : ''}
+        <p class="namemsg" id="att-msg"></p>
+        <button class="btn${open ? '' : ' ghost'}" id="btn-att-out">${open ? '확인' : '나중에 고르기'}</button>
+      </div>`);
+    const msg = document.getElementById('att-msg');
+    const all = [...this.el.querySelectorAll('.attcard')];
+    if(!open) all.forEach(b => {
+      b.onclick = async () => {
+        all.forEach(x => { x.disabled = true; });      // 두 번 누르지 못하게
+        b.classList.add('mine');
+        msg.className = 'namemsg wait'; msg.textContent = '카드를 뒤집는 중…';
+        const r = await onPick(+b.dataset.i);
+        if(!r || !b.isConnected) return;                // 그 사이 다른 화면으로 넘어갔다
+        if(r.cards){ this.attendCards(r, onPick, onBack); return; }
+        all.forEach(x => { x.disabled = false; });
+        b.classList.remove('mine');
+        msg.className = 'namemsg'; msg.textContent = r.why;
+      };
+    });
+    document.getElementById('btn-att-out').onclick = () => { this.hide(); onBack(); };
+    this.unbindKeys();
   },
 
   /* ================= PvP ================= */
@@ -1579,7 +1755,7 @@ const ui = {
     const stop = document.getElementById('pv-stop');
     if(stop && h && h.stop) stop.onclick = () => h.stop();
     const sp = document.getElementById('pv-sp');
-    if(sp && h && h.special) sp.onclick = () => h.special();
+    if(sp && h && h.special) this.bindTap(sp, () => h.special());
     el.classList.toggle('watching', !!spectate);
     el.style.display = 'block';
     bot.style.display = 'block';
@@ -2198,7 +2374,9 @@ const ui = {
               <span class="udesc">${sh.desc}</span>
               <span class="unow">HP ${sh.hp} · 속도 ${Math.round(sh.speedMul * 100)}% ·
                 ${sp ? '특수 ' + sp.name
-                      : (sh.magnet ? `자석 ${CONFIG.magnetRange}px` : '특수 없음')} · 업그레이드 ${lv}단계</span>
+                      : (sh.magnet ? `자석 ${CONFIG.magnetRange}px` : '특수 없음')}${
+                  sh.autoMissile ? ` · 유도탄 ${(autoMissileMs(s.upBy[k].power) / 1000).toFixed(1)}초마다` : ''}${
+                  sh.autoShield ? ` · 보호막 ${CONFIG.autoShieldSec}초` : ''} · 업그레이드 ${lv}단계</span>
             </span>
             ${btn}
           </div>`;
@@ -2335,9 +2513,11 @@ const ui = {
                   btn('quizRefresh','서버에서 다시 불러오기') + btn('quizPeek','문제 하나 뽑아보기') +
                   Object.keys(QUIZ_TYPES).map(t => btn('quizTry', QUIZ_TYPES[t] + ' 풀어 보기', t)).join(''))}
             ${grp('적 소환', Object.keys(ENEMY).map(t =>
-                            btn('spawn', ENEMY[t].label, t)).join('') + btn('spawn','보스','boss'))}
+                            btn('spawn', ENEMY[t].label, t)).join('') + btn('spawn','보스','boss') +
+                            btn('spawnEdge','양쪽 끝에 잡졸'))}
             ${grp('보기', btn('hitbox','판정 상자 ' + (s.hitbox ? '끄기' : '보기'), '', s.hitbox) +
-                          btn('shop','상점 열기'))}
+                          btn('shop','상점 열기') + btn('attendTest','출석 카드 화면 (연습)') +
+                          btn('joyMouse','마우스로 조이스틱 켜기/끄기'))}
             ${grp('이어하기 (' + (s.saveWhere === 'server' ? '서버 연결됨' : '서버 없음 — 이 기기에만') + ')',
                   btn('saveNow','지금 저장해 보기') + btn('saveWipe','내 저장 지우기') +
                   btn('saveShow','저장된 내용 보기') + btn('startOver','기록 처음부터'))}
@@ -2497,6 +2677,31 @@ function buildTextures(scene){
   g.fillStyle(0xcfe0ff,.95); g.fillRect(18,18,8,6);                          // 조종석
   g.fillStyle(0x3f4d36,1); g.fillRect(17,40,10,3);                          // 꼬리 보강
   g.generateTexture('shipB2',44,48);
+
+  // 타이푼 44x48 — 앞에 작은 귀날개(카나드), 뒤에 큰 삼각 날개. 남회색 + 주황 (2026-12-17)
+  g.clear();
+  poly(0x34507a, [[0,42],[16,16],[28,16],[44,42],[34,45],[10,45]]);          // 큰 삼각 날개
+  poly(COL.orange, [[10,17],[17,9],[17,16]]);                                // 왼 귀날개
+  poly(COL.orange, [[34,17],[27,9],[27,16]]);                                // 오른 귀날개
+  g.fillStyle(COL.white,1); g.fillRect(6,30,3,11); g.fillRect(35,30,3,11);   // 날개 밑 유도탄 두 발
+  g.fillStyle(COL.amber,1); g.fillRect(16,43,5,5); g.fillRect(23,43,5,5);    // 꼬리 불꽃
+  poly(0x7f9cc9, [[22,0],[28,16],[29,45],[15,45],[16,16]]);                  // 동체
+  poly(0xcfe0ff, [[22,5],[25,17],[19,17]]);                                  // 조종석
+  g.fillStyle(COL.orange,1); g.fillRect(16,34,12,3);                         // 주황 띠
+  g.generateTexture('shipTy',44,48);
+
+  // 시그너스 44x48 — 백조처럼 긴 목과 활짝 편 흰 날개, 가슴에 초록 보호막 장치 (2026-12-17)
+  g.clear();
+  poly(0x9fb4d6, [[0,20],[14,22],[18,42],[8,38]]);                           // 왼 날개 깃
+  poly(0x9fb4d6, [[44,20],[30,22],[26,42],[36,38]]);                         // 오른 날개 깃
+  poly(COL.white, [[1,16],[17,22],[17,34],[10,31]]);                         // 왼 날개
+  poly(COL.white, [[43,16],[27,22],[27,34],[34,31]]);                        // 오른 날개
+  g.fillStyle(COL.cyan,1); g.fillRect(17,43,4,5); g.fillRect(23,43,4,5);     // 꼬리 불꽃
+  poly(COL.white, [[22,0],[25,10],[25,20],[29,30],[27,45],[17,45],[15,30],[19,20],[19,10]]);   // 긴 목과 몸통
+  poly(COL.amber, [[22,0],[24,7],[20,7]]);                                   // 부리
+  g.fillStyle(0x2b4a66,1); g.fillRect(20,11,4,6);                            // 조종석
+  g.fillStyle(COL.good,1); g.fillCircle(22,31,4);                            // 보호막 장치
+  g.generateTexture('shipCg',44,48);
 
   // 지원 폭격기(아군) 40x30
   g.clear();
@@ -2900,9 +3105,21 @@ class GameScene extends Phaser.Scene {
     ui.showPauseBtn(false);
 
     this.dragging = false;
-    this.input.on('pointerdown', p => { this.dragging = true; this.dragTo = { x:p.x, y:p.y }; });
-    this.input.on('pointermove', p => { if(this.dragging) this.dragTo = { x:p.x, y:p.y }; });
-    this.input.on('pointerup',   () => { this.dragging = false; });
+    this.joy = null;                         // 조이스틱을 잡고 있으면 { ptr, bx, by, x, y } — (bx,by)=가운데, (x,y)=손가락
+    this.joyMouse = false;                   // 개발자 확인용 — 마우스로도 조이스틱이 나오게
+    this.joyGfx = this.add.graphics().setDepth(30);
+    this.input.on('pointerdown', p => {
+      if(this.useJoy(p)){ if(!this.joy) this.joyStart(p); return; }
+      this.dragging = true; this.dragTo = { x:p.x, y:p.y };
+    });
+    this.input.on('pointermove', p => {
+      if(this.joy){ if(this.joy.ptr === p) this.joyMove(p); return; }
+      if(this.dragging) this.dragTo = { x:p.x, y:p.y };
+    });
+    this.input.on('pointerup', p => {
+      if(this.joy){ if(this.joy.ptr === p) this.joyEnd(); return; }
+      this.dragging = false;
+    });
 
     this.physics.add.overlap(this.pbullets, this.enemies, this.hitEnemy, null, this);
     this.physics.add.overlap(this.missiles, this.enemies, this.hitEnemy, null, this);
@@ -2950,15 +3167,16 @@ class GameScene extends Phaser.Scene {
     this.state = 'title';
     this.titleStage = 'name';
     this.playerPw = '';
+    this.blockedName = ''; this.blockedWhy = '';
     ui.nameEntry({ names: SAVE.lsNames(), last: SAVE.lastName() }, name => {
       this.playerName = name;
       ui.setWho(name);
       ui.loading(`${name} 님의 기록을 찾는 중…`);
       // 선생님이 접속을 막아 두었으면 여기서 멈춘다 (2026-12-17)
       // 서버가 느려도 게임이 멈추지 않는다 — 실패하면 브라우저 저장으로 내려간다
-      SAVE.locked()
+      SAVE.locked(name)
         .then(lk => {
-          if(lk && !this.devOn){ this.kickOut(); return null; }
+          if(this.mustBlock(lk)){ this.kickOut(lk); return null; }
           return SAVE.has(name);
         })
         .then(info => { if(info) this.afterCheck(info); })
@@ -2979,7 +3197,7 @@ class GameScene extends Phaser.Scene {
         let d;
         try { d = await SAVE.open(name, pw); }
         catch(e){                                   // 그 사이 선생님이 접속을 막았다
-          if(/STRIKER_LOCKED/.test(e.message)){ this.kickOut(); return true; }
+          if(/STRIKER_LOCKED/.test(e.message)){ this.kickOut(/STRIKER_LOCKED_ONE/.test(e.message) ? 'one' : 'all'); return true; }
           throw e;
         }
         if(!this.validSave(d)) return false;
@@ -3028,8 +3246,83 @@ class GameScene extends Phaser.Scene {
       if(mode === 'pvp'){ this.openPvp(); return; }
       if(mode === 'shop'){ this.openShopAtTitle(); return; }
       if(mode === 'pick'){ this.openWavePick(); return; }
+      if(mode === 'attend'){ this.openAttend(); return; }
       this.beginRun(mode === 'resume' ? this.loadedSave : null);
     });
+  }
+
+  /* ---------- 출석 카드 (2026-12-17 선생님 요청) ----------
+     선생님이 teacher.html 에서 오늘의 두 글자 코드를 정한다. 학생이 그 코드를 넣으면 카드 다섯 장 중 하나를 고른다.
+     카드의 값과 순서는 **서버가 학생마다 따로** 섞고(striker_attend_open), 고르기 전에는 알려 주지 않는다.
+     하루 한 번도 서버가 지킨다 — 다른 기기에서 다시 들어와도 같은 카드, 이미 골랐으면 그 결과만 보인다.
+     포인트는 선생님 지급과 같은 길(gift → striker_gift_take)로 들어와서 자동 저장에 덮이지 않는다. */
+  openAttend(){
+    this.titleStage = 'attend';
+    const back = () => this.showTitle();
+    if(!SAVE.on()){
+      ui.attendMsg('서버가 필요합니다', '출석 카드는 학급 서버가 연결되어 있어야 쓸 수 있습니다. config.js 의 주소와 키를 확인해 주세요.', back);
+      return;
+    }
+    ui.loading('출석을 확인하는 중…');
+    const who = { p_name: this.playerName, p_pw: this.playerPw };
+    // 기다리는 사이 접속이 막히는 등 다른 화면으로 넘어갔으면 그 화면을 덮지 않는다
+    const here = () => this.state === 'title' && this.titleStage === 'attend' && this.playerName === who.p_name;
+
+    const pick = async i => {
+      try {
+        const r = await SAVE.rpc('striker_attend_pick', Object.assign({ p_i: i }, who));
+        await this.takeAttendGift(r.pts);
+        return here() ? r : null;
+      } catch(e){ return { why: this.attendWhy(e) }; }
+    };
+    const showCards = d => ui.attendCards(d, pick, back);
+    const tryCode = async code => {
+      try {
+        const r = await SAVE.rpc('striker_attend_open', Object.assign({ p_code: code }, who));
+        if(!here()) return '';
+        if(r.why === 'wrong')  return '코드가 다릅니다. 선생님이 알려 주신 두 글자를 다시 확인해 보세요.';
+        if(r.why === 'closed') return '선생님이 아직 오늘의 코드를 정하지 않았습니다.';
+        showCards(r.done ? Object.assign({ old: true }, r) : {});
+        return '';
+      } catch(e){ return here() ? this.attendWhy(e) : ''; }
+    };
+
+    (async () => {
+      try {
+        const s = await SAVE.rpc('striker_attend_state', who);
+        if(!here()) return;
+        // 아직 한 번도 저장하지 않은 새 학생 — 포인트를 담을 기록부터 만든다
+        if(!s.found){
+          if(!this.loadedSave){ this.resetRun(); this.loadedSave = this.makeSave(1); }
+          const where = await SAVE.save(this.playerName, this.playerPw, this.loadedSave);
+          if(where !== 'server') throw new Error('save failed');
+          if(!here()) return;
+        }
+        if(s.done)         showCards(Object.assign({ old: true }, s));
+        else if(s.pending) showCards({});               // 코드는 맞혔는데 아직 안 골랐다
+        else if(!s.open)   ui.attendMsg('아직 출석 코드가 없습니다', '선생님이 오늘의 코드를 정하면 받을 수 있습니다. 조금 뒤에 다시 눌러 보세요.', back);
+        else               ui.attendCode(tryCode, back);
+      } catch(e){ if(here()) ui.attendMsg('출석을 확인하지 못했습니다', this.attendWhy(e), back); }
+    })();
+  }
+
+  // 고른 카드의 포인트를 바로 받아 온다. 실패해도 서버에 쌓여 있으므로 10초마다 묻는 쪽(setupGiftPoll)이 받아 온다.
+  async takeAttendGift(pts){
+    if(!this.loadedSave || this.giftBusy) return;
+    this.giftBusy = true;
+    try {
+      const g = await SAVE.takeGift(this.playerName, this.playerPw);
+      if(g) this.applyGift(g, pts);
+    } finally { this.giftBusy = false; }
+  }
+
+  attendWhy(e){
+    const m = String(e && e.message || '');
+    if(/PGRST202|HTTP 404|Could not find the function/i.test(m))
+      return '서버에 출석 기능이 아직 없습니다 — 선생님이 sql/setup.sql 을 Supabase 에 다시 실행해야 합니다.';
+    const found = m.match(/"message"\s*:\s*"([^"]+)"/);
+    if(found) return found[1];
+    return '서버에 닿지 못했습니다 — 인터넷 연결을 확인하고 다시 해 보세요.';
   }
 
   // 웨이브 골라서 시작하기 — 최고 기록은 건드리지 않는다
@@ -3107,6 +3400,7 @@ class GameScene extends Phaser.Scene {
       const inRun = RUN.includes(st);
       if(!inRun && !this.loadedSave) return;
       if(this.pvp && this.pvp.on && this.pvp.spectate) return;   // 관전(선생님 화면)은 받지 않는다
+      if(this.titleStage === 'attend' && this.state === 'title') return;   // 출석 카드 화면은 스스로 받아 온다
       this.giftBusy = true;
       try {
         const g = await SAVE.takeGift(this.playerName, this.playerPw);
@@ -3115,7 +3409,8 @@ class GameScene extends Phaser.Scene {
     }, CONFIG.giftPollMs);
   }
 
-  applyGift(g){
+  // attendPts = 그중 출석 카드로 받은 몫 — 카드 화면이 이미 보여 주므로 알림에서는 뺀다
+  applyGift(g, attendPts = 0){
     // 받는 동안 상태가 바뀌었을 수 있으니 여기서 다시 본다
     const st = this.state === 'dev' ? this.devPrevState : this.state;
     const inRun = ['playing', 'paused', 'gate', 'shop', 'down'].includes(st);
@@ -3130,6 +3425,8 @@ class GameScene extends Phaser.Scene {
       SAVE.lsSet(this.playerName, this.loadedSave);   // 기기 쪽 사본도 맞춰 둔다
       if(this.state === 'title' && this.titleStage === 'title') this.showTitle();   // 타이틀의 포인트 숫자 갱신
     }
+    g -= attendPts;
+    if(!g) return;
     ui.toast(g > 0 ? '선생님이 포인트 +' + g + ' P 를 주셨습니다!' : '선생님이 포인트 ' + g + ' P 를 조정했습니다');
   }
 
@@ -3139,22 +3436,36 @@ class GameScene extends Phaser.Scene {
      ① 하던 것을 저장하고 ② 전투·PvP 를 정리하고 ③ 로그아웃해서 '접속이 막혀 있습니다' 화면을 띄운다.
      그 화면에서도 계속 묻다가, 선생님이 풀면 저절로 이름 입력 화면으로 돌아간다.
      새로 들어오는 것은 이름을 넣는 순간(openNameEntry)과 서버의 striker_login 두 곳에서 막는다.
-     ※ 선생님 기기는 쫓아내지 않는다 — 개발자 모드(devOn)·PvP 관전 중인 화면. */
+     ※ 선생님 기기는 쫓아내지 않는다 — 개발자 모드(devOn)·PvP 관전 중인 화면.
+
+     학생별 막기 (2026-12-17) — teacher.html 에서 학생을 골라 '접속 막기' 를 누르면 그 이름만 막힌다
+     (striker_saves.blocked). 같은 길을 쓰되 이유가 'one' 이다. 이름을 콕 집어 막은 것이므로
+     개발자 모드여도 막는다(학생이 개발자 비밀번호를 알아도 소용없게). */
+  mustBlock(lk){
+    if(lk === 'one') return true;
+    const teacher = this.devOn || !!(this.pvp && this.pvp.spectate) || !!this.adminPw;
+    return lk === 'all' && !teacher;
+  }
+
   setupLockPoll(){
     setInterval(async () => {
       if(this.lockBusy) return;
       this.lockBusy = true;
       try {
-        const lk = await SAVE.locked();
-        const blocked = this.titleStage === 'blocked';
-        const teacher = this.devOn || !!(this.pvp && this.pvp.spectate) || !!this.adminPw;
-        if(lk && !blocked && !teacher) this.kickOut();
-        else if(!lk && blocked) this.openNameEntry();      // 선생님이 풀었다 — 다시 들어올 수 있다
+        // 막힌 화면에서는 이름을 지운 뒤이므로 쫓겨난 이름(blockedName)으로 묻는다
+        const name = this.playerName || this.blockedName;
+        const lk = await SAVE.locked(name);
+        if(name !== (this.playerName || this.blockedName)) return;   // 묻는 사이 다른 학생이 되었다
+        if(this.titleStage === 'blocked'){
+          if(!lk) this.openNameEntry();                    // 선생님이 풀었다 — 다시 들어올 수 있다
+          else if(lk !== this.blockedWhy){ this.blockedWhy = lk; this.showBlocked(); }   // 막힌 까닭이 바뀌었다
+        } else if(this.mustBlock(lk)) this.kickOut(lk);
       } finally { this.lockBusy = false; }
     }, CONFIG.lockPollMs);
   }
 
-  kickOut(){
+  // why = 'all'(모두 막힘) | 'one'(이 학생만 막힘)
+  kickOut(why = 'all'){
     let st = this.state;
     if(st === 'dev'){ st = this.devPrevState || 'title'; this.devPrevState = null; this.devBusy = false; this.state = st; }
     const name = this.playerName, pw = this.playerPw;
@@ -3174,6 +3485,7 @@ class GameScene extends Phaser.Scene {
       this.pvpRole = null;
     }
     // ③ 로그아웃 — 이 기기에서 이름·비밀번호·불러온 기록을 지운다
+    this.blockedName = name; this.blockedWhy = why;     // 풀렸는지 이 이름으로 계속 묻는다
     this.playerName = ''; this.playerPw = ''; this.loadedSave = null;
     this.resetRun();
     ui.setWho('');
@@ -3184,10 +3496,10 @@ class GameScene extends Phaser.Scene {
     this.state = 'title';
     this.titleStage = 'blocked';
     ui.blocked(async () => {
-      const lk = await SAVE.locked();
-      if(!lk || this.devOn){ this.openNameEntry(); return true; }
+      const lk = await SAVE.locked(this.blockedName);
+      if(!this.mustBlock(lk)){ this.openNameEntry(); return true; }
       return false;
-    });
+    }, this.blockedWhy, this.blockedName);
   }
 
   // 창을 닫거나 다른 탭으로 옮겨 갈 때 한 번 더 저장한다.
@@ -3329,6 +3641,16 @@ class GameScene extends Phaser.Scene {
         break;
       case 'spawn':
         this.devSpawn(arg); break;
+      case 'spawnEdge':    // 왼쪽 끝·오른쪽 끝 줄에 잡졸 하나씩
+        this.devSpawn('grunt', this.edgeX(0)); this.devSpawn('grunt', this.edgeX(1)); break;
+      case 'joyMouse':     // PC 에서도 조이스틱을 확인할 수 있게 — 켜면 마우스로 눌러도 나온다
+        this.joyMouse = !this.joyMouse;
+        ui.toast('마우스 조이스틱 ' + (this.joyMouse ? '켬 — 전투 화면을 누른 채 밀어 보세요' : '끔')); break;
+      case 'attendTest': { // 출석 카드 화면만 연습으로 본다 — 포인트도 서버도 건드리지 않는다
+        const vals = Phaser.Utils.Array.Shuffle([105, 118, 233, 74, 327]);
+        ui.attendCards({}, async i => ({ cards: vals, pick: i, pts: vals[i] }), () => this.openDev());
+        return true;
+      }
       case 'allShips':
         Object.keys(SHIPS).forEach(k => { this.owned[k] = true; });
         break;
@@ -3430,7 +3752,7 @@ class GameScene extends Phaser.Scene {
     this.state = 'dev';
   }
 
-  devSpawn(type){
+  devSpawn(type, atX){
     const resume = this.physics.world.isPaused;
     if(resume) this.physics.world.resume();
     const prev = this.state;
@@ -3438,7 +3760,7 @@ class GameScene extends Phaser.Scene {
     if(type === 'boss') this.spawnBoss(this.wave || 3);
     else {
       const cfg = ENEMY[type];
-      const x = Phaser.Math.Between(60, W - 60);
+      const x = atX || Phaser.Math.Between(60, W - 60);
       const e = this.enemies.create(x, -40, cfg.tex).setDepth(2);
       e.body.setSize(cfg.body[0], cfg.body[1]).setOffset(cfg.body[2], cfg.body[3]);
       e.setData('type', type); e.setData('hp', cfg.hp); e.setData('score', cfg.score);
@@ -3464,6 +3786,55 @@ class GameScene extends Phaser.Scene {
       this.physics.world.drawDebug = false;
       if(this.physics.world.debugGraphic) this.physics.world.debugGraphic.clear().setVisible(false);
     }
+  }
+
+  /* ---------- 가상 조이스틱 (2026-12-17 선생님 요청) ----------
+     손가락으로 누른 자리에 나타나고 떼면 사라진다. 조금 밀면 천천히, joyRadius 만큼 밀면 키보드와 같은 최고 속도.
+     마우스는 예전처럼 기체가 따라온다. 혼자 하기에서는 멈춤 화면에서 고르고(SAVE.getCtl), PvP 터치는 모두 조이스틱이다. */
+  joyOk(){                                   // 지금 내 기체를 움직일 수 있는 화면인가
+    return this.state === 'playing' || (this.state === 'pvpplay' && !!this.pvp && !this.pvp.spectate);
+  }
+  useJoy(p){
+    if(!this.joyOk() || !(p.wasTouch || this.joyMouse)) return false;
+    return this.state === 'pvpplay' || this.joyMouse || SAVE.getCtl() === 'joy';
+  }
+  joyStart(p){
+    this.dragging = false;
+    this.joy = { ptr:p, bx:p.x, by:p.y, x:p.x, y:p.y };
+    this.joyDraw();
+  }
+  joyMove(p){
+    const j = this.joy, R = CONFIG.joyRadius;
+    j.x = p.x; j.y = p.y;
+    // 손가락이 원 밖으로 나가면 원이 따라간다 — 반대로 꺾을 때 멀리 되돌아오지 않아도 된다
+    const dx = j.x - j.bx, dy = j.y - j.by, d = Math.hypot(dx, dy);
+    if(d > R){ j.bx += dx / d * (d - R); j.by += dy / d * (d - R); }
+    this.joyDraw();
+  }
+  joyEnd(){ this.joy = null; this.joyGfx.clear(); }
+  joyDraw(){
+    const j = this.joy, R = CONFIG.joyRadius;
+    this.joyGfx.clear()
+      .fillStyle(COL.cyan, 0.10).fillCircle(j.bx, j.by, R)
+      .lineStyle(3, COL.cyan, 0.45).strokeCircle(j.bx, j.by, R)
+      .fillStyle(COL.white, 0.45).fillCircle(j.x, j.y, 25);
+  }
+  // 이번 프레임에 움직일 방향 — 길이 0~1 (1 = 최고 속도). 키보드가 먼저, 다음이 조이스틱. 혼자 하기와 PvP 가 같이 쓴다.
+  moveInput(){
+    let x = 0, y = 0;
+    if(this.cursors.left.isDown  || this.keys.A.isDown) x -= 1;
+    if(this.cursors.right.isDown || this.keys.D.isDown) x += 1;
+    if(this.cursors.up.isDown    || this.keys.W.isDown) y -= 1;
+    if(this.cursors.down.isDown  || this.keys.S.isDown) y += 1;
+    if(x || y){
+      const n = Math.hypot(x, y);            // 대각선으로 가도 빨라지지 않게 길이로 나눈다
+      return { x: x / n, y: y / n, tilt: x * 7 };
+    }
+    if(!this.joy) return null;
+    const dx = this.joy.x - this.joy.bx, dy = this.joy.y - this.joy.by, d = Math.hypot(dx, dy);
+    const power = Phaser.Math.Clamp((d - CONFIG.joyDead) / (CONFIG.joyRadius - CONFIG.joyDead), 0, 1);
+    if(!power) return null;
+    return { x: dx / d * power, y: dy / d * power, tilt: dx / d * power * 7 };
   }
 
   /* ---------- 잠시 멈추기 ---------- */
@@ -3541,6 +3912,7 @@ class GameScene extends Phaser.Scene {
     this.nukeCalmUntil = 0;        // 원자폭탄이 터진 뒤 적이 안 나오고 못 쏘는 시각
     this.nukeFalling = false;      // 원자폭탄이 떨어지는 중인가 (한 번에 하나만)
     this.shieldStacks = 0;
+    this.resetAuto();              // 기체 고유 능력(타이푼 유도탄 · 시그너스 보호막) 시계를 처음으로
     this.invuln = 0; this.fireCd = 0;
     this.correct = 0; this.asked = 0;
     // 같은 탭에서 다른 이름으로 다시 시작해도 앞사람이 맞힌 문제가 안 새어 들어가게 비운다
@@ -3878,6 +4250,7 @@ class GameScene extends Phaser.Scene {
              hp: Math.round(this.hp), mx: Math.round(this.maxHp * CONFIG.pvpHpMul),
              // 살았는지도 같이 보낸다 — 'd' 소식을 놓쳐도 5초마다 스스로 바로잡는다 (아래 'hi' 처리 참고)
              alive: !this.pvp.dead, at: Math.round(this.time.now),
+             sd: this.shieldStacks,       // 보호막 겹 수 — 남의 화면에도 고리가 보이게
              sp: this.pvp.spectate ? 1 : 0 };
   }
 
@@ -3915,6 +4288,7 @@ class GameScene extends Phaser.Scene {
       if(m.sp) return;                                  // 관전자는 기체를 만들지 않는다
       if(!sh) sh = this.pvpAddShip(m.n, m.tm, m.sh);
       sh.max = m.mx || sh.max; sh.hp = m.hp != null ? m.hp : sh.hp;
+      if(m.sd != null) sh.sd = m.sd;
       sh.last = this.time.now;
       // ★ 'd'(죽음) 소식을 놓치면 그 사람이 계속 살아 있는 것처럼 남아 팀라이프 경기가
       //   영영 안 끝났다(3:3 에서 실제로 겪었다) — 5초마다 다시 오는 이 소개에 살았는지도
@@ -3950,6 +4324,7 @@ class GameScene extends Phaser.Scene {
     if(m.t === 'p'){
       sh.tx = m.x; sh.ty = this.pvpFlip(m.y);
       if(m.a) this.pvpSetAllies(m.n, sh.team, m.a);
+      if(m.sd != null) sh.sd = m.sd;
       if(m.hp != null){
         const drop = (sh.hp || 0) - m.hp;
         sh.hp = m.hp;
@@ -3962,6 +4337,8 @@ class GameScene extends Phaser.Scene {
       // `p` 가 없으면 옛 판이 보낸 한 발짜리 소식이다 — 판이 섞여도 동작은 하게 둔다.
       if(m.p) m.p.forEach(q => this.pvpSpawnBullets(sh.team, q[0], this.pvpFlip(q[1]), m.d, m.c, m.s));
       else this.pvpSpawnBullets(sh.team, m.x, this.pvpFlip(m.y), m.d, m.c, m.s);
+      // 타이푼의 저절로 나가는 유도탄 — 같은 소식에 자리만 얹어 온다
+      if(m.ms) m.ms.forEach(q => this.pvpSpawnMissile(sh.team, q[0], this.pvpFlip(q[1]), m.md, 0));
     }
     else if(m.t === 'h'){
       // 누군가 맞았다 — **모든 화면에서** 맞는 효과가 보여야 한다
@@ -4076,8 +4453,85 @@ class GameScene extends Phaser.Scene {
       b.setData('foe', foe);
       b.setData('team', team);                          // B52 폭탄이 어느 팀 탄을 지울지 가린다
       this.physics.velocityFromRotation(
-        Phaser.Math.DegToRad(up < 0 ? (-90 + deg) : (90 - deg)), 580, b.body.velocity);
+        Phaser.Math.DegToRad(up < 0 ? (-90 + deg) : (90 - deg)), 580 * CONFIG.pvpBulletMul, b.body.velocity);
     }
+  }
+
+  /* ---------- PvP 유도탄 (타이푼, 2026-12-17) ----------
+     탄과 같은 그룹(pvpB)에 넣어서 맞는 판정·폭탄에 지워지는 것·화면 밖 정리가 모두 탄과 똑같이 돈다.
+     방향은 화면마다 스스로 튼다 — 맞았는지는 언제나 맞은 쪽 화면이 정하므로 조금 달라도 어긋나지 않는다. */
+  pvpSpawnMissile(team, x, y, dmg, deg){
+    const foe = team !== this.pvp.team;
+    const m = this.pvpB.create(x, y + (foe ? 14 : -14), 'missile').setDepth(3);
+    m.body.setSize(9, 16, true);
+    m.setTint(TEAM[team].col);
+    m.setData('dmg', dmg); m.setData('foe', foe); m.setData('team', team);
+    m.setData('homing', true);
+    m.setData('ang', Phaser.Math.DegToRad(foe ? 90 - deg : -90 + deg));
+    m.setData('spd', 130);
+    m.setData('life', 4000);
+    m.setRotation(m.getData('ang') + Math.PI / 2);
+  }
+
+  // 유도탄 3발을 0.4초 간격으로 — 쏜 사람(sh)이 그때 있는 자리에서 나간다. 쏜 사람도 남도 이 함수를 쓴다.
+  pvpLaunchMissiles(sh, dmg){
+    const P = this.pvp;
+    for(let i = 0; i < 3; i++){
+      this.time.delayedCall(i * CONFIG.missile3GapMs, () => {
+        if(this.pvp !== P || P.ended || !sh.alive || !sh.spr) return;
+        this.pvpSpawnMissile(sh.team, sh.spr.x, sh.spr.y, dmg, (i - 1) * 25);
+      });
+    }
+  }
+
+  // 매 프레임 — 가장 가까운 상대(스텔스 중이면 못 찾는다) 쪽으로 천천히 방향을 튼다
+  pvpUpdateMissiles(delta){
+    const P = this.pvp;
+    this.pvpB.getChildren().slice().forEach(m => {
+      if(!m.active || !m.getData('homing')) return;
+      const life = m.getData('life') - delta;
+      if(life <= 0){ this.popMissile(m); return; }
+      m.setData('life', life);
+      const spd = Math.min(CONFIG.pvpMissileSpeed, m.getData('spd') + delta * 0.4);
+      m.setData('spd', spd);
+      let best = null, bestD = Infinity;
+      Object.values(P.ships).forEach(sh => {
+        if(sh.team === m.getData('team') || !sh.alive || !sh.spr) return;
+        if(sh.me ? this.stealthNow() : sh.stealth) return;
+        const d = Phaser.Math.Distance.Between(m.x, m.y, sh.spr.x, sh.spr.y);
+        if(d < bestD){ bestD = d; best = sh; }
+      });
+      let ang = m.getData('ang');
+      if(best){
+        // 남의 기체와는 물리로 부딪치지 않는다 — 닿으면 그림만 터뜨린다 (안 그러면 둘레를 빙빙 돈다)
+        if(!best.me && bestD < 18){ this.popMissile(m); return; }
+        ang = Phaser.Math.Angle.RotateTo(ang, Phaser.Math.Angle.Between(m.x, m.y, best.spr.x, best.spr.y),
+                                         CONFIG.pvpMissileTurn * delta);
+        m.setData('ang', ang);
+      }
+      this.physics.velocityFromRotation(ang, spd, m.body.velocity);
+      m.setRotation(ang + Math.PI / 2);
+      this.smoke.emitParticleAt(m.x, m.y);
+    });
+  }
+
+  /* ---------- PvP 수리 (시그너스, 2026-12-17) ----------
+     쓴 사람이 회복 비율(%)을 한 번 뽑아 알리고, 우리 팀은 **각자 자기 HP 를** 채운다 (HP 의 주인은 본인이다). */
+  pvpRepairMe(pct){
+    const P = this.pvp, max = this.maxHp * CONFIG.pvpHpMul;
+    if(P.dead || P.ended) return;
+    this.hp = Math.min(max, this.hp + Math.round(max * pct / 100));
+    const mine = P.ships[this.playerName];
+    if(mine) mine.hp = this.hp;
+    P.hpDirty = true;                      // 다음 자리 소식에 바뀐 HP 를 싣는다
+  }
+  // 고쳐진 기체마다 초록 빛 — 모든 화면에서 부른다
+  pvpRepairFx(team){
+    Object.values(this.pvp.ships).forEach(sh => {
+      if(sh.team !== team || !sh.alive || !sh.spr) return;
+      this.boomers[COL.good].explode(22, sh.spr.x, sh.spr.y);
+      this.pvpRing(sh.spr.x, sh.spr.y, COL.good);
+    });
   }
 
   pvpFire(){
@@ -4131,9 +4585,14 @@ class GameScene extends Phaser.Scene {
     if(this.time.now < P.startAt) return false;         // 세는 동안은 못 쓴다
     const k = this.specialKey;
     if(!k || this.specials[k] <= 0) return false;
-    if(this.time.now < (P.mutedUntil || 0) && (k === 'laser' || k === 'emp')){
+    if(this.time.now < (P.mutedUntil || 0) && (k === 'laser' || k === 'emp' || k === 'missile')){
       ui.pvpNote('EMP 에 걸려 있어 지금은 쓸 수 없습니다');
       return false;                                   // 아직 쓰지 않은 것으로 둔다
+    }
+    // 우리 팀이 모두 멀쩡하면 수리를 아껴 둔다 (혼자 하기의 수리와 같은 규칙)
+    if(k === 'repair' && !Object.values(P.ships).some(sh => sh.team === P.team && sh.alive && sh.hp < sh.max)){
+      ui.pvpNote('우리 팀 HP 가 모두 가득합니다');
+      return false;
     }
     this.specials[k] = 0;
     ui.pvpSpecialBtn(SPECIALS[k], true);                // 다 썼다고 표시
@@ -4153,6 +4612,16 @@ class GameScene extends Phaser.Scene {
       this.pvpBombFx(this.player.x, this.player.y, P.team);
       ui.pvpNote('폭탄! 상대 팀 모두에게 ' + v + ' 피해');
     }
+    if(k === 'missile'){                                // 타이푼 — 유도탄 3발
+      v = Math.round(this.d * CONFIG.missile3Mul);
+      this.pvpLaunchMissiles(P.ships[this.playerName], v);
+    }
+    if(k === 'repair'){                                 // 시그너스 — 우리 팀 모두 10~20% 회복
+      v = Phaser.Math.Between(CONFIG.pvpRepairMin, CONFIG.pvpRepairMax);
+      this.pvpRepairMe(v);
+      this.pvpRepairFx(P.team);
+      ui.pvpNote('수리! 우리 팀 모두 HP ' + v + '% 회복');
+    }
     NET.sure({ t: 'sp', k, tm: P.team, v });
     return true;
   }
@@ -4170,6 +4639,15 @@ class GameScene extends Phaser.Scene {
       if(foe && !P.spectate){
         this.pvpTakeHit(m.v || 1);        // 무적·스텔스·보호막·방어력은 pvpTakeHit 이 알아서 본다
         ui.pvpNote(m.n + ' 의 폭탄에 맞았습니다!');
+        return;
+      }
+    }
+    if(m.k === 'missile' && sh) this.pvpLaunchMissiles(sh, m.v || 1);
+    if(m.k === 'repair'){
+      this.pvpRepairFx(m.tm || 1);                      // 빛은 상대·관전 화면에서도 보인다
+      if(!foe && !P.spectate){
+        this.pvpRepairMe(Math.min(CONFIG.pvpRepairMax, m.v || 0));
+        ui.pvpNote(m.n + ' 의 수리 — HP ' + m.v + '% 회복!');
         return;
       }
     }
@@ -4217,7 +4695,7 @@ class GameScene extends Phaser.Scene {
     this.stealthUntil = 0; this.stealthOn = false; this.player.setAlpha(1);
     // 묶여서 아직 안 나간 발사 소식도 비운다 — 안 비우면 되살아날 때 죽은 자리에서
     // 뒤늦게 총알 하나가 나가는 것처럼 보인다(발사 소식은 죽어 있는 동안 멈춰 있으니까).
-    P.fireQ = [];
+    P.fireQ = []; P.misQ = [];
     const mine = P.ships[this.playerName];
     if(mine){ mine.hp = 0; mine.alive = false; }
     this.boomers[COL.cyan].explode(46, this.player.x, this.player.y);
@@ -4240,6 +4718,7 @@ class GameScene extends Phaser.Scene {
   pvpMyRespawn(){
     const P = this.pvp;
     P.dead = false; P.respawnAt = 0;
+    this.resetAuto();             // 저절로 나가는 유도탄·생기는 보호막도 처음부터 다시 센다
     this.hp = this.maxHp * CONFIG.pvpHpMul;
     this.player.setPosition(W / 2, this.pvpHighY - 40)
       .setVisible(true).setActive(true).setAlpha(1);
@@ -4589,16 +5068,11 @@ class GameScene extends Phaser.Scene {
     if(!P.spectate && !P.dead && this.player.active){
       // 이동 — 내 반쪽 안에서만
       const p = this.player, sp = this.moveSpeed * (delta / 1000);
-      let vx = 0, vy = 0;
-      if(this.cursors.left.isDown  || this.keys.A.isDown) vx -= 1;
-      if(this.cursors.right.isDown || this.keys.D.isDown) vx += 1;
-      if(this.cursors.up.isDown    || this.keys.W.isDown) vy -= 1;
-      if(this.cursors.down.isDown  || this.keys.S.isDown) vy += 1;
-      if(vx || vy){
-        const n = Math.hypot(vx, vy);
-        p.x = Phaser.Math.Clamp(p.x + (vx / n) * sp, 24, W - 24);
-        p.y = Phaser.Math.Clamp(p.y + (vy / n) * sp, this.pvpLowY, this.pvpHighY);
-        p.setAngle(vx * 7);
+      const mv = this.moveInput();
+      if(mv){
+        p.x = Phaser.Math.Clamp(p.x + mv.x * sp, 24, W - 24);
+        p.y = Phaser.Math.Clamp(p.y + mv.y * sp, this.pvpLowY, this.pvpHighY);
+        p.setAngle(mv.tilt);
       } else if(this.dragging && this.dragTo){
         p.x = Phaser.Math.Linear(p.x, Phaser.Math.Clamp(this.dragTo.x, 24, W - 24), CONFIG.dragEase);
         p.y = Phaser.Math.Linear(p.y, Phaser.Math.Clamp(this.dragTo.y - 46, this.pvpLowY, this.pvpHighY), CONFIG.dragEase);
@@ -4615,6 +5089,7 @@ class GameScene extends Phaser.Scene {
         if(time >= (P.mutedUntil || 0)) this.pvpFire();
         this.fireCd = this.fireInterval;
       }
+      this.updateAuto(delta);       // 타이푼 유도탄 · 시그너스 보호막
       // 기체 특수기능 — 지원 폭격기와 레이저는 경기 중에도 돌아간다
       this.updateAllies(delta);
       this.updateLaser(delta);
@@ -4636,14 +5111,18 @@ class GameScene extends Phaser.Scene {
                      .map(a => [Math.round(a.x), Math.round(this.pvpFlip(a.y))]);
         if(al.length || P.hadAllies){ msg.a = al; P.hadAllies = al.length > 0; }
         if(P.hpDirty){ msg.hp = Math.round(this.hp); P.hpDirty = false; }
+        if(this.shieldStacks !== P.sdSent){ msg.sd = P.sdSent = this.shieldStacks; }   // 보호막이 바뀌었을 때만
         NET.send(msg);
       }
       // 쏜 자리 모아 보내기 — 역시 인원수만큼 느리게. 쏘는 속도 자체는 fireCd 가 그대로 맡는다.
       P.fireNetCd -= delta;
       if(P.fireNetCd <= 0){
         P.fireNetCd = CONFIG.pvpFireMs * P.mode;
-        if(P.fireQ && P.fireQ.length){
-          NET.send({ t:'f', p:P.fireQ, d:P.fireD, c:P.fireC, s:P.fireS, tm:P.team });
+        const mis = P.misQ && P.misQ.length;
+        if((P.fireQ && P.fireQ.length) || mis){
+          const msg = { t:'f', p:P.fireQ || [], d:P.fireD, c:P.fireC, s:P.fireS, tm:P.team };
+          if(mis){ msg.ms = P.misQ; msg.md = P.misD; P.misQ = []; }   // 유도탄도 같은 소식에 얹는다 (통신량 아끼기)
+          NET.send(msg);
           P.fireQ = [];
         }
       }
@@ -4688,9 +5167,16 @@ class GameScene extends Phaser.Scene {
       if(s.lab) s.lab.setAlpha(gone ? 0.25 : 0.85 * fade);   // 이름표도 같이 흐려진다
     });
 
-    // 남의 레이저 줄기 — 관전 화면에서도 보인다
+    this.pvpUpdateMissiles(delta);
+
+    // 남의 보호막 고리 · 레이저 줄기 — 관전 화면에서도 보인다
     if(this.pvpFx){
       this.pvpFx.clear();
+      Object.values(P.ships).forEach(sh => {
+        if(sh.me || !sh.sd || !sh.spr || !sh.alive || sh.stealth) return;   // 숨은 기체는 고리도 숨긴다
+        for(let i = 0; i < Math.min(sh.sd, SHIELD.max); i++)
+          this.pvpFx.lineStyle(2, SHIELD.colors[i], 0.7).strokeCircle(sh.spr.x, sh.spr.y, 36 * SHIELD.scales[i]);
+      });
       Object.keys(P.ships).forEach(n => {
         const sh = P.ships[n];
         if(!sh.laser || sh.me || !sh.spr || !sh.alive) return;
@@ -4801,6 +5287,7 @@ class GameScene extends Phaser.Scene {
     if(d.specials && typeof d.specials.supply === 'number' && d.specials.bomb == null)
       this.specials.bomb = clamp(d.specials.supply, 0, SPECIALS.bomb.max);
     this.shieldStacks = clamp(d.shieldStacks, 0, SHIELD.max);
+    this.resetAuto();                        // 공격력 단계를 불러온 뒤라야 타이푼의 간격이 맞다
     this.hp = clamp(d.hp, 1, this.maxHp);    // maxHp 는 위에서 업그레이드를 넣은 뒤라야 맞다
     this.correct = Math.max(0, d.correct | 0);
     this.asked   = Math.max(0, d.asked | 0);
@@ -5191,6 +5678,12 @@ class GameScene extends Phaser.Scene {
     return 'grunt';
   }
 
+  // 가장자리 줄의 x — side 0 = 왼쪽 끝, 1 = 오른쪽 끝. 벽에 붙은 기체(x=24)가 반드시 걸리는 폭이다.
+  edgeX(side){
+    const off = Phaser.Math.Between(CONFIG.edgeLaneMin, CONFIG.edgeLaneMax);
+    return side ? W - off : off;
+  }
+
   spawnEnemy(n){
     if(this.state !== 'playing') return;
     if(this.time.now < this.nukeCalmUntil) return;   // 원자폭탄 직후 — 잠깐 아무도 안 나온다
@@ -5198,7 +5691,9 @@ class GameScene extends Phaser.Scene {
     this.toSpawn--;
     const type = this.pickType(n);
     const cfg = ENEMY[type];
-    const x = Phaser.Math.Between(46, W - 46);
+    // 일부는 양쪽 끝 줄로 내려온다 — 끝에 붙어 가만히 있으면 안전하던 것을 막는다 (CONFIG.edgeSpawnPct)
+    const edge = Math.random() < CONFIG.edgeSpawnPct ? (Math.random() < 0.5 ? 0 : 1) : -1;
+    const x = edge >= 0 ? this.edgeX(edge) : Phaser.Math.Between(46, W - 46);
     const e = this.enemies.create(x, -50, cfg.tex).setDepth(2);
     e.body.setSize(cfg.body[0], cfg.body[1]).setOffset(cfg.body[2], cfg.body[3]);
     e.setData('type', type);
@@ -5213,6 +5708,8 @@ class GameScene extends Phaser.Scene {
       e.setData('amp', Phaser.Math.Between(50, 100));
       e.setData('freq', Phaser.Math.FloatBetween(0.0018, 0.0034));
       e.setData('phase', Math.random() * 6.28);
+      // 끝 줄의 위버는 흔들림의 바깥쪽 끝이 벽에 닿게 — 안 그러면 절반은 화면 밖에 나가 있다
+      if(edge >= 0) e.setData('baseX', edge ? x - e.getData('amp') : x + e.getData('amp'));
     }
     if(type === 'scout'){
       // 플레이어 쪽으로 비스듬히 돌진
@@ -5363,7 +5860,8 @@ class GameScene extends Phaser.Scene {
     } else if(type === 'hunter'){
       // 조준 3연사 — 0.12초 간격, 쏠 때마다 다시 겨눈다
       [0, 120, 240].forEach(ms => this.time.delayedCall(ms, () => {
-        if(e.active && this.state === 'playing') this.enemyShot(e.x, e.y + 16, aim(), 270, dm);
+        // (쏘는 도중에 EMP 에 걸리면 남은 발도 못 쏜다)
+        if(e.active && this.state === 'playing' && this.time.now >= this.empUntil) this.enemyShot(e.x, e.y + 16, aim(), 270, dm);
       }));
     } else if(type === 'gunship'){
       // 사방으로 퍼지는 고리 탄 10발 + 기체를 노리는 탄 1발
@@ -5412,7 +5910,9 @@ class GameScene extends Phaser.Scene {
     // 경기(PvP)에서는 기체 특수기능만, 한 목숨에 한 번 쓸 수 있다
     // B52 는 특수기능이 폭탄이라 3번(폭탄)을 눌러도 같은 한 번을 쓴다
     if(this.state === 'pvpplay'){
-      if(slot === 'special' || (slot === 'bomb' && this.specialKey === 'bomb')) return this.pvpUseSpecial();
+      // (타이푼은 2번 유도탄, 시그너스는 1번 수리도 마찬가지 — SPECIALS[].slot)
+      const sp = SPECIALS[this.specialKey];
+      if(slot === 'special' || (sp && sp.slot === slot)) return this.pvpUseSpecial();
       return false;
     }
     if(this.state !== 'playing') return false;
@@ -5431,13 +5931,7 @@ class GameScene extends Phaser.Scene {
     if(slot === 'missile3'){
       if(this.inv.missile3 <= 0) return false;
       this.inv.missile3--;
-      // 한꺼번에가 아니라 0.4초 간격으로 한 발씩
-      for(let i = 0; i < 3; i++){
-        const deg = (i - 1) * 25;
-        this.time.delayedCall(i * CONFIG.missile3GapMs, () => {
-          if(this.state === 'playing') this.fireMissiles(1, CONFIG.missile3Mul, 0, deg);
-        });
-      }
+      this.launchMissile3();
       this.refreshItems();
       return true;
     }
@@ -5445,10 +5939,60 @@ class GameScene extends Phaser.Scene {
     return false;
   }
 
+  // 유도탄 3발 — 한꺼번에가 아니라 0.4초 간격으로 한 발씩 (아이템 유도탄과 타이푼 특수기능이 같이 쓴다)
+  launchMissile3(){
+    for(let i = 0; i < 3; i++){
+      const deg = (i - 1) * 25;
+      this.time.delayedCall(i * CONFIG.missile3GapMs, () => {
+        if(this.state === 'playing') this.fireMissiles(1, CONFIG.missile3Mul, 0, deg);
+      });
+    }
+  }
+
+  /* ---------- 기체 고유 능력 (2026-12-17) — 버튼 없이 저절로 ----------
+     타이푼  : autoMissileMs 마다 유도탄 1발. EMP 에 걸린 동안(PvP)에는 안 나간다.
+     시그너스: 보호막이 0겹이 된 때부터 autoShieldSec 초를 세어 1겹을 만든다. 이미 있으면 세지 않는다. */
+  resetAuto(){
+    this.autoMisCd = autoMissileMs(this.up.power);
+    this.autoShieldCd = CONFIG.autoShieldSec * 1000;
+    this.autoShieldOn = false;        // 지금 맨 안쪽 보호막이 저절로 생긴 것인가 (상점 구매 제한에서 뺀다)
+  }
+  updateAuto(delta){
+    const def = this.shipDef, P = this.pvp && this.pvp.on ? this.pvp : null;
+    if(def.autoMissile){
+      this.autoMisCd -= delta;
+      if(this.autoMisCd <= 0){
+        this.autoMisCd = autoMissileMs(this.up.power);
+        if(!P) this.fireMissiles(1, CONFIG.autoMissileMul, 0);
+        else if(this.time.now >= (P.mutedUntil || 0)){
+          const dmg = Math.round(this.d * CONFIG.autoMissileMul);
+          this.pvpSpawnMissile(P.team, this.player.x, this.player.y, dmg, 0);
+          (P.misQ = P.misQ || []).push([Math.round(this.player.x), Math.round(this.pvpFlip(this.player.y))]);
+          P.misD = dmg;
+        }
+      }
+    }
+    if(def.autoShield){
+      if(this.shieldStacks > 0) this.autoShieldCd = CONFIG.autoShieldSec * 1000;
+      else {
+        this.autoShieldCd -= delta;
+        if(this.autoShieldCd <= 0){
+          this.autoShieldCd = CONFIG.autoShieldSec * 1000;
+          this.shieldStacks = 1;
+          this.autoShieldOn = true;
+          this.shieldRings.forEach(r => r.setPosition(this.player.x, this.player.y));
+          this.boomers[COL.amber].explode(16, this.player.x, this.player.y);
+          if(P) this.drawShields(); else this.refreshItems();
+        }
+      }
+    }
+  }
+
   /* ---------- 기체 특수기능 ---------- */
   useSpecial(){
     const k = this.specialKey;
     if(!k || this.specials[k] <= 0) return false;
+    if(k === 'repair' && !this.healNow()) return false;   // 시그너스 — HP 가 가득이면 쓰지 않고 아껴 둔다
     this.specials[k]--;
     this.refreshItems();
     if(k === 'laser')   this.startLaser();
@@ -5456,6 +6000,7 @@ class GameScene extends Phaser.Scene {
     if(k === 'support') this.callSupport();
     if(k === 'emp')     this.fireEmp();
     if(k === 'bomb')    this.bombBlast();       // B52 — 아이템 폭탄과 똑같이 터진다
+    if(k === 'missile') this.launchMissile3();  // 타이푼 — 아이템 유도탄과 똑같이 나간다
     return true;
   }
 
@@ -5492,7 +6037,7 @@ class GameScene extends Phaser.Scene {
     }
   }
 
-  // EMP — 적이 잠시 총을 쏘지 못한다
+  // EMP — 적기가 잠시 총을 쏘지 못하고 천천히 내려온다 (느려지는 것은 update 의 '적 행동' 에서)
   fireEmp(){
     this.empUntil = this.time.now + CONFIG.empSec * 1000;
     const ring = this.add.image(this.player.x, this.player.y, 'ring')
@@ -5505,13 +6050,17 @@ class GameScene extends Phaser.Scene {
 
   // 공중급유 — 전투 중에 눌러 그 자리에서 회복한다. HP 가 가득이면 아깝게 쓰지 않도록 막는다.
   useRefuel(){
-    if(this.hp >= this.maxHp) return false;
-    if(this.inv.refuel <= 0) return false;
+    if(this.inv.refuel <= 0 || !this.healNow()) return false;
     this.inv.refuel--;
+    this.refreshItems();
+    return true;
+  }
+  // 그 자리에서 HP refuelHeal 회복 (아이템 수리와 시그너스 특수기능이 같이 쓴다). 가득이면 false
+  healNow(){
+    if(this.hp >= this.maxHp) return false;
     this.hp = Math.min(this.maxHp, this.hp + CONFIG.refuelHeal);
     ui.setHp(this.hp, this.maxHp);
     this.boomers[COL.good].explode(22, this.player.x, this.player.y);
-    this.refreshItems();
     return true;
   }
 
@@ -5610,8 +6159,11 @@ class GameScene extends Phaser.Scene {
     // 피해는 0.1초마다 한 번씩 나눠 준다 (1초에 d × laserMul)
     this.laserDmgCd -= delta;
     if(this.laserDmgCd > 0) return;
-    this.laserDmgCd = 100;
-    const per = Math.max(1, Math.round(this.d * CONFIG.laserMul / 10));
+    this.laserDmgCd = Math.max(0, this.laserDmgCd + 100);   // 조금 넘친 시간은 다음 번에서 뺀다 — 1초에 꼭 열 번
+    // 소수점 아래는 버리지 않고 다음 번으로 넘긴다 (반올림하면 d 가 작을 때 초당 8d 에서 어긋난다)
+    this.laserRest = (this.laserRest || 0) + this.d * CONFIG.laserMul / 10;
+    const per = Math.max(1, Math.floor(this.laserRest + 1e-6));
+    this.laserRest = Math.max(0, this.laserRest - per);
 
     // 경기에서는 상대 기체에 닿았는지만 보고 **맞은 쪽에 알린다** (피해는 그쪽이 깎는다)
     if(this.pvp && this.pvp.on){
@@ -5889,7 +6441,9 @@ class GameScene extends Phaser.Scene {
     if(this.shieldStacks > 0){
       const ring = this.shieldRings[this.shieldStacks - 1];
       this.shieldStacks--;
-      this.markUsed('shield');       // 벗겨진 보호막도 '쓴 것' — 이번 웨이브엔 그만큼 덜 산다
+      // 시그너스가 저절로 만든 것(맨 안쪽 한 겹)은 산 것이 아니므로 구매 제한에 넣지 않는다
+      if(this.shieldStacks === 0 && this.autoShieldOn) this.autoShieldOn = false;
+      else this.markUsed('shield');  // 벗겨진 보호막도 '쓴 것' — 이번 웨이브엔 그만큼 덜 산다
       this.boomers[COL.good].explode(26, this.player.x, this.player.y);
       if(ring){
         const burst = this.add.image(this.player.x, this.player.y, 'shield')
@@ -5940,6 +6494,7 @@ class GameScene extends Phaser.Scene {
     this.inv = { refuel:0, missile3:0, bomb:0, nuke:0 };
     this.specials = zeroSpecials();
     this.shieldStacks = 0;
+    this.resetAuto();
     this.resetUsedWave();          // 같은 웨이브를 다시 도전하므로 구매 제한도 풀린다
     // 어차피 재도전은 HP 가득으로 시작한다. 여기서 미리 채워 둬야
     // 격추 화면에서 연 상점이 "수리"를 팔아 포인트를 버리게 하지 않는다.
@@ -5963,21 +6518,18 @@ class GameScene extends Phaser.Scene {
     const step = delta / 16.666;
     this.starLayers.forEach(l => { l.tilePositionY -= l.tileScrollSpeed * step * 1.6; });
 
+    // 손을 뗐거나(놓친 pointerup 포함) 화면이 넘어갔으면 조이스틱을 거둔다 — 기체가 한쪽으로 굳지 않게
+    if(this.joy && (!this.joy.ptr.isDown || !this.joyOk())) this.joyEnd();
     if(this.pvp && this.pvp.on){ this.pvpUpdate(time, delta); return; }
     if(this.state !== 'playing') return;
 
     // 이동 — 초당 CONFIG.moveSpeed 픽셀. 프레임이 느려도 같은 속도로 움직인다.
     const p = this.player, sp = this.moveSpeed * (delta / 1000);
-    let vx = 0, vy = 0;
-    if(this.cursors.left.isDown  || this.keys.A.isDown) vx -= 1;
-    if(this.cursors.right.isDown || this.keys.D.isDown) vx += 1;
-    if(this.cursors.up.isDown    || this.keys.W.isDown) vy -= 1;
-    if(this.cursors.down.isDown  || this.keys.S.isDown) vy += 1;
-    if(vx || vy){
-      const n = Math.hypot(vx, vy);          // 대각선으로 가도 빨라지지 않게 길이로 나눈다
-      p.x = Phaser.Math.Clamp(p.x + (vx/n) * sp, 24, W - 24);
-      p.y = Phaser.Math.Clamp(p.y + (vy/n) * sp, 60, H - 30);
-      p.setAngle(vx * 7);
+    const mv = this.moveInput();
+    if(mv){
+      p.x = Phaser.Math.Clamp(p.x + mv.x * sp, 24, W - 24);
+      p.y = Phaser.Math.Clamp(p.y + mv.y * sp, 60, H - 30);
+      p.setAngle(mv.tilt);
     } else if(this.dragging && this.dragTo){
       p.x = Phaser.Math.Linear(p.x, Phaser.Math.Clamp(this.dragTo.x, 24, W - 24), CONFIG.dragEase);
       p.y = Phaser.Math.Linear(p.y, Phaser.Math.Clamp(this.dragTo.y - 46, 60, H - 30), CONFIG.dragEase);
@@ -6001,6 +6553,7 @@ class GameScene extends Phaser.Scene {
     // 발사 (쿨타임은 delta 누적 — 프레임이 느려도 간격이 유지된다)
     this.fireCd -= delta;
     if(this.fireCd <= 0){ this.shoot(); this.fireCd = this.fireInterval; }
+    this.updateAuto(delta);            // 타이푼 유도탄 · 시그너스 보호막
     this.updateMissiles(delta);
     this.updateAllies(delta);
     this.updateLaser(delta);
@@ -6025,7 +6578,9 @@ class GameScene extends Phaser.Scene {
       }
       if(type === 'scout'){
         // 벽에 닿으면 튕기고, 플레이어 쪽으로 조금씩 휜다
-        if(e.x < 20 || e.x > W - 20) e.setVelocityX(-e.body.velocity.x);
+        // (부호를 뒤집지 않고 '안쪽으로' 정한다 — 끝 줄에서 나오면 벽 밖에서 떨며 갇힐 수 있다)
+        if(e.x < 20) e.setVelocityX(Math.abs(e.body.velocity.x));
+        else if(e.x > W - 20) e.setVelocityX(-Math.abs(e.body.velocity.x));
         const pull = Math.sign(p.x - e.x) * 14 * (delta / 16.666);
         e.setVelocityX(Phaser.Math.Clamp(e.body.velocity.x + pull, -170, 170));
         e.setAngle(Phaser.Math.Clamp(e.body.velocity.x * 0.12, -28, 28));
@@ -6041,6 +6596,12 @@ class GameScene extends Phaser.Scene {
       if(type === 'boss') return;
       // EMP · 원자폭탄 직후에는 파랗게 굳어 못 쏜다
       const frozen = time < this.empUntil || time < this.nukeCalmUntil;
+      // EMP 동안에는 1.5배 느리게 내려온다 — EMP 중에 새로 나온 적도, 끝나면 원래 속도로
+      const slow = time < this.empUntil;
+      if(slow !== !!e.getData('slow')){
+        e.setData('slow', slow);
+        e.setVelocityY(slow ? e.body.velocity.y / CONFIG.empSlowDiv : e.body.velocity.y * CONFIG.empSlowDiv);
+      }
       if(frozen){ e.setTint(0x7fd4ff); }
       else if(e.tintTopLeft === 0x7fd4ff) e.clearTint();
       e.setData('cd', e.getData('cd') - delta);
