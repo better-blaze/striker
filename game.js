@@ -905,7 +905,7 @@ const HELP_CONTROLS = `
   <ul>
     <li><b>이동</b> — <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 또는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.
       태블릿·휴대폰은 화면 <b>아무 곳이나 누르면 그 자리에 조이스틱</b>이 생깁니다. 조금 밀면 천천히, 멀리 밀면 빠르게 움직입니다.
-      멈춤 화면에서 <b>손가락 따라오기</b>로 바꿀 수 있습니다(PvP 는 모두 조이스틱).</li>
+      멈춤 화면에서 <b>손가락 따라오기</b>로 바꿀 수 있습니다. <b>PvP 는 모두 손가락 따라오기</b>입니다.</li>
     <li><b>발사</b> — 자동입니다. 피하는 데만 집중하세요.</li>
     <li><b>아이템</b> — 화면 맨 위 버튼을 누르거나 숫자 키
       <kbd>1</kbd> 수리 · <kbd>2</kbd> 유도탄 · <kbd>3</kbd> 폭탄 · <kbd>4</kbd> 원자폭탄 · <kbd>5</kbd> 기체 특수기능.
@@ -1082,7 +1082,7 @@ const ui = {
           <button class="btn ghost" id="btn-ppvp">PvP 대전${s.pvp ? '' : ' <em>(서버 필요)</em>'}</button>
         </div>
         <button class="btn ghost ctlbtn" id="btn-ctl"></button>
-        <p class="savenote ctlnote">손가락으로 터치할 때만 쓰입니다 · PvP 는 공평하게 모두 조이스틱</p>
+        <p class="savenote ctlnote">손가락으로 터치할 때만 쓰입니다 · PvP 는 모두 손가락 따라오기</p>
         <div class="subbtns"><button class="btn ghost sm" id="btn-ptitle">그만하고 처음 화면으로</button></div>
       </div>`);
     const r = document.getElementById('btn-resume');
@@ -3841,13 +3841,15 @@ class GameScene extends Phaser.Scene {
   /* ---------- 가상 조이스틱 (2026-12-17 선생님 요청) ----------
      손가락으로 누른 자리에 나타나고 떼면 사라진다. 잡고 있는 동안 가운데는 처음 누른 자리에 그대로 있고,
      조금 밀면 천천히, joyRadius 만큼(또는 그보다 멀리) 밀면 키보드와 같은 최고 속도다.
-     마우스는 예전처럼 기체가 따라온다. 혼자 하기에서는 멈춤 화면에서 고르고(SAVE.getCtl), PvP 터치는 모두 조이스틱이다. */
+     마우스는 예전처럼 기체가 따라온다. 혼자 하기에서는 멈춤 화면에서 고르고(SAVE.getCtl),
+     PvP 는 무엇을 골랐든 손가락 따라오기다(2026-12-17 선생님 결정 — 그 전엔 모두 조이스틱이었다). */
   joyOk(){                                   // 지금 내 기체를 움직일 수 있는 화면인가
     return this.state === 'playing' || (this.state === 'pvpplay' && !!this.pvp && !this.pvp.spectate);
   }
   useJoy(p){
+    if(this.state === 'pvpplay') return false;              // PvP 는 언제나 손가락 따라오기
     if(!this.joyOk() || !(p.wasTouch || this.joyMouse)) return false;
-    return this.state === 'pvpplay' || this.joyMouse || SAVE.getCtl() === 'joy';
+    return this.joyMouse || SAVE.getCtl() === 'joy';
   }
   joyStart(p){
     this.dragging = false;
