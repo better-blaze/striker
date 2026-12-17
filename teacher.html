@@ -153,6 +153,21 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
 .fpop .fbtns button{font-size:12px;padding:5px 10px}
 .filternote{display:inline-block;margin-left:8px;font-size:12px;font-weight:400;color:var(--violet)}
 
+/* ── 학생별 접속 막기 · 출석 코드 (2026-12-17) ── */
+.blockbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:8px 0 2px;
+  padding:10px 12px;border-radius:10px;background:rgba(255,93,93,.06);border:1px solid rgba(255,93,93,.3)}
+.blockbar b{color:var(--bad)}
+.blk{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:400;
+  color:var(--bad);border:1px solid rgba(255,93,93,.5);background:rgba(255,93,93,.12)}
+tr.blocked .nm{color:var(--ink-dim)}
+.attbox{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap}
+.attbox h2{margin:0}
+.attbox .acode{font-size:26px;font-weight:700;letter-spacing:.15em;color:var(--amber);min-width:64px}
+.attbox .acode.none{font-size:14px;font-weight:400;letter-spacing:0;color:var(--ink-dim)}
+.attbox input[type=text]{width:120px;font-size:17px;text-align:center}
+.attbox .alist{flex-basis:100%;font-size:12.5px;color:var(--ink-dim);margin:0}
+.attbox .alist b{color:var(--good)}
+
 /* ── 랭크 창 — 끌어서 옮기는 별도의 창 (2026-12-07) ── */
 .rankwin{position:fixed;z-index:50;top:90px;right:24px;width:420px;min-width:300px;min-height:200px;
   height:520px;display:flex;flex-direction:column;resize:both;overflow:hidden;
@@ -215,6 +230,17 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
     <button class="danger" id="lockgo" disabled>🚫 접속 차단</button>
   </div>
 
+  <!-- 출석 코드 (2026-12-17) — 하루 한 번 두 글자. 학생이 넣으면 카드 5장 중 하나를 골라 포인트를 받는다 -->
+  <div class="box attbox" id="attbox">
+    <h2>🎴 오늘의 출석 코드</h2>
+    <span class="acode none" id="attcode">연결 전</span>
+    <input type="text" id="attin" maxlength="6" placeholder="두 글자" autocomplete="off">
+    <button id="attgo" disabled>이 코드로 정하기</button>
+    <button class="ghost" id="attoff" disabled>오늘 출석 닫기</button>
+    <p class="alist" id="attlist">코드는 오늘 하루만 통합니다. 학생이 게임 첫 화면의 <b>출석 카드 받기</b>에 넣으면
+      카드 5장(100~120 두 장 · 200~250 · 50~100 · 300~350) 중 한 장을 고릅니다. 카드 순서는 학생마다 다릅니다.</p>
+  </div>
+
   <div class="sum" id="sum"></div>
 
   <details class="box" id="quiz-details" open>
@@ -267,6 +293,12 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
       <button class="ghost" id="clsclear">클래스 비우기</button>
       <button class="danger" id="delacct" title="체크한 학생의 기록을 서버에서 통째로 지웁니다 (되돌릴 수 없음)">계정 삭제</button>
     </div>
+    <div class="blockbar">
+      <span>선택한 학생의 <b>접속</b></span>
+      <button class="danger" id="blockgo">🚫 접속 막기</button>
+      <button class="ghost" id="unblockgo">✅ 막기 풀기</button>
+      <span class="hint" style="margin:0">게임 중이면 몇 초 안에 저장되고 로그아웃됩니다. 풀어 줄 때까지 그 이름으로 들어올 수 없습니다.</span>
+    </div>
     <!-- 표 위 버튼(지급·클래스·삭제)의 결과 — 서버 연결 상자는 접혀 있어 거기 찍으면 안 보인다 (2026-12-08) -->
     <div class="msg actmsg" id="actmsg" role="status" aria-live="polite"></div>
     <div class="tablewrap">
@@ -314,7 +346,8 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
 <script>
 /* 기체 이름 — game.js 의 SHIPS 와 같은 이름을 보여 주기 위한 짧은 표 */
 const SHIPNAME = { striker:'스트라이커', cyberjet:'사이버제트', raptor:'랩터', boramae:'보라매',
-                    mirage:'미라주', mig21:'미그21', b52:'B52' };
+                    mirage:'미라주', mig21:'미그21', b52:'B52',
+                    typhoon:'타이푼', cygnus:'시그너스' };
 const $ = id => document.getElementById(id);
 // 서버 키 — 선생님 요청으로 미리 넣어 두었다(2026-12-07). publishable key 는 게임 파일에도 들어가는 공개용 키라
 // 여기 적어도 괜찮다. 표는 잠겨 있고, 선생님 기능은 모두 선생님 비밀번호로 막혀 있다.
@@ -404,6 +437,7 @@ async function load(){
     render();
     loadQuizStatus();                          // 문제 은행 현황도 같이 받아 온다 (실패해도 조용히 넘어간다)
     loadLock();                                // 접속 차단 상태도 같이 (2026-12-17)
+    loadAttend();                              // 오늘의 출석 코드와 출석한 학생 (2026-12-17)
   }catch(e){
     say('불러오지 못했습니다 — ' + e.message
         + ' · 서버 주소·선생님 비밀번호가 맞는지, SETUP.md 의 SQL 을 실행했는지, '
@@ -450,9 +484,9 @@ function render(){
     const d = r.data || {};
     const pw = val(r,'pw');
     const name = val(r,'name');
-    return `<tr data-name="${esc(name)}">
+    return `<tr data-name="${esc(name)}" class="${r.blocked ? 'blocked' : ''}">
       <td class="selcell"><input type="checkbox" class="selbox" data-n="${esc(name)}" ${selected.has(name) ? 'checked' : ''}></td>
-      <td class="nm">${esc(name)}</td>
+      <td class="nm">${esc(name)}${r.blocked ? '<span class="blk">🚫 막힘</span>' : ''}</td>
       <td>${r.cls ? `<span class="cls">${esc(r.cls)}</span>` : '<span class="cls none">-</span>'}</td>
       <td class="pwcell">
         <span class="pwv">${pw ? (showPw ? esc(pw) : '●'.repeat(pw.length)) : '<i class="none">없음</i>'}</span>
@@ -1067,6 +1101,64 @@ async function toggleLock(){
   }
 }
 
+/* ============================= 학생별 접속 막기 — 2026-12-17 ============================= */
+async function setBlocked(on){
+  if(!selected.size){ say(`접속을 ${on ? '막을' : '풀어 줄'} 학생을 먼저 체크해 주세요.`, 'err'); return; }
+  const names = [...selected];
+  const shown = names.slice(0, 15).join(', ') + (names.length > 15 ? ` 외 ${names.length - 15}명` : '');
+  if(on && !confirm(`다음 ${names.length}명의 접속을 막습니다.\n\n${shown}\n\n게임 중이면 몇 초 안에 로그아웃되고(하던 기록은 저장됩니다),\n'막기 풀기' 를 누를 때까지 들어올 수 없습니다. 계속할까요?`)) return;
+  $('blockgo').disabled = $('unblockgo').disabled = true;
+  say(on ? '접속을 막는 중…' : '막기를 푸는 중…');
+  try{
+    const done = new Set((await rpc('striker_admin_block', { p_admin: $('admin').value, p_names: names, p_on: on })) || []);
+    rows.forEach(r => { if(done.has(r.name)) r.blocked = on; });
+    say((on ? `${done.size}명의 접속을 막았습니다. 게임 중이던 학생은 5초 안에 로그아웃됩니다.`
+            : `${done.size}명의 접속 막기를 풀었습니다.`)
+        + (done.size < names.length ? ' (일부는 서버에서 찾지 못했습니다)' : ''), 'ok');
+    render();
+  }catch(e){
+    say((on ? '막지 못했습니다 — ' : '풀지 못했습니다 — ') + e.message
+        + (/striker_admin_block|PGRST202|Could not find/i.test(e.message)
+           ? ' · sql/setup.sql 을 Supabase SQL Editor 에 다시 붙여넣어 실행해 주세요 (새로 생긴 기능입니다).' : ''), 'err');
+  }finally{ $('blockgo').disabled = $('unblockgo').disabled = false; }
+}
+
+/* ============================= 출석 코드 — 2026-12-17 ============================= */
+const ATT_HELP = $('attlist').innerHTML;
+function renderAttend(r){
+  const c = $('attcode'), list = (r && r.list) || [];
+  c.textContent = r && r.code ? r.code : '아직 안 정함';
+  c.className = 'acode' + (r && r.code ? '' : ' none');
+  $('attgo').disabled = false;
+  $('attoff').disabled = !(r && r.code);
+  $('attlist').innerHTML = list.length
+    ? `오늘 출석 <b>${list.length}명</b> — ` + list.map(x => esc(x.name) + (x.pts == null ? ' (고르는 중)' : ` +${x.pts}`)).join(' · ')
+    : ATT_HELP;
+}
+async function loadAttend(){
+  try{ renderAttend(await rpc('striker_admin_attend_get', { p_admin: $('admin').value })); }
+  catch(e){
+    $('attcode').textContent = '확인 못 함'; $('attcode').className = 'acode none';
+    $('attgo').disabled = $('attoff').disabled = true;
+    if(/striker_admin_attend|PGRST202|Could not find/i.test(e.message))
+      $('attlist').textContent = '서버에 출석 기능이 아직 없습니다 — sql/setup.sql 을 Supabase 에 다시 붙여넣고 실행해 주세요.';
+  }
+}
+async function setAttend(code){
+  // 전각 글자·빈칸을 정리한다 — 학생 쪽(game.js normAnswer)과 같은 규칙이라야 서로 맞는다
+  const c = String(code).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  if(code !== '' && [...c].length !== 2){ say('출석 코드는 두 글자로 정해 주세요. (예: 사과)', 'err'); $('attin').focus(); return; }
+  $('attgo').disabled = $('attoff').disabled = true;
+  try{
+    renderAttend(await rpc('striker_admin_attend_set', { p_admin: $('admin').value, p_code: c }));
+    $('attin').value = '';
+    say(c ? `오늘의 출석 코드를 '${c}' (으)로 정했습니다. 학생들에게 알려 주세요.` : '오늘 출석을 닫았습니다.', 'ok');
+  }catch(e){
+    say('출석 코드를 정하지 못했습니다 — ' + e.message, 'err');
+    loadAttend();
+  }
+}
+
 async function loadQuizStatus(){
   try{
     const r = await rpc('striker_quiz_get', {});
@@ -1092,6 +1184,11 @@ $('clsgo').onclick = () => {
 $('clsclear').onclick = () => setClass('');
 $('delacct').onclick = deleteAccounts;
 $('lockgo').onclick = toggleLock;
+$('blockgo').onclick = () => setBlocked(true);
+$('unblockgo').onclick = () => setBlocked(false);
+$('attgo').onclick = () => setAttend($('attin').value.trim() || ' ');     // 빈칸이면 '두 글자로' 안내가 뜬다
+$('attoff').onclick = () => { if(confirm('오늘 출석을 닫을까요? 아직 안 받은 학생은 코드를 넣을 수 없게 됩니다.')) setAttend(''); };
+$('attin').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); $('attgo').click(); } });
 $('clsname').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('clsgo').click(); } });
 $('clsfilter').onclick = openFilter;
 $('rankopen').onclick = openRank;
