@@ -74,6 +74,7 @@ const CONFIG = {
   maxPMin: 26,            // 〃 (20 → 26)
   // --- 아이템 값 (2026-12-07) — 격파한 최고 웨이브의 MaxP × 비율을 올림한 값 ---
   priceRate: { refuel:0.03, missile3:0.02, bomb:0.08, nuke:0.2, shield:0.02, special:0.08 },   // 2026-12-07 선생님 조정 (가격 인하)
+  lockPollMs: 5000,       // 선생님이 teacher.html 에서 '접속 차단' 을 눌렀는지 이 간격으로 묻는다 (2026-12-17)
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
@@ -507,6 +508,8 @@ const SAVE = {
         this.mode = 'server';
         if(d){ d.pw = pw; this.lsSet(name, d); return d; }   // 기기에도 한 벌 남겨 둔다
       } catch(e){
+        // 선생님이 접속을 막아 두었다 — 브라우저 저장으로 몰래 들어가지 못하게 그대로 올려 보낸다
+        if(/STRIKER_LOCKED/.test(e.message)) throw e;
         this.serverOk = false;
         console.warn('[저장] 서버에서 불러오지 못했습니다 — 브라우저 저장을 씁니다.', e.message);
       }
@@ -552,6 +555,24 @@ const SAVE = {
         console.warn('[포인트 지급] 서버에 striker_gift_take 가 없습니다 — sql/setup.sql 을 다시 실행해 주세요.');
       }
       return 0;
+    }
+  },
+
+  // 6) 접속 차단 확인 (2026-12-17) — 선생님이 teacher.html 에서 '접속 차단' 을 켜 두었으면 true.
+  //    서버가 없거나·답이 없으면 false(막지 않는다 — 인터넷이 잠깐 끊겼다고 쫓아내지 않는다).
+  //    서버에 함수가 없으면(옛 SQL) 404 를 한 번 보고 그 뒤로는 묻지 않는다.
+  lockOff: false,
+  async locked(){
+    if(!this.on() || this.lockOff) return false;
+    try {
+      const r = await this.rpc('striker_lock_get', {});
+      return !!(r && r.locked);
+    } catch(e){
+      if(/HTTP 404|PGRST202/.test(e.message)){
+        this.lockOff = true;
+        console.warn('[접속 차단] 서버에 striker_lock_get 이 없습니다 — sql/setup.sql 을 다시 실행해 주세요.');
+      }
+      return false;
     }
   },
 
@@ -1121,6 +1142,30 @@ const ui = {
   loading(text){
     this.show(`<div class="card"><span class="tag">LOADING</span><h2>${esc(text)}</h2>
       <p class="sub">인터넷이 느리면 몇 초 걸립니다. 안 되면 이 기기에 저장된 기록으로 시작합니다.</p></div>`);
+    this.unbindKeys();
+  },
+
+  // 접속 차단 화면 (2026-12-17) — 선생님이 풀어 주면 저절로 이름 입력으로 넘어간다.
+  // '다시 확인' 은 기다리지 못하는 학생을 위한 버튼이다. onRetry 가 true 를 돌려주면 다음 화면으로 넘어간 것.
+  blocked(onRetry){
+    this.show(`
+      <div class="card blockcard">
+        <span class="tag">LOCKED</span>
+        <div class="blockicon">🔒</div>
+        <h2>지금은 접속할 수 없습니다</h2>
+        <p class="sub">선생님이 접속을 막아 두었습니다. 하던 기록은 저장되었습니다.<br>
+          선생님이 풀어 주시면 <b>저절로</b> 다시 들어갈 수 있습니다.</p>
+        <p class="namemsg" id="blk-msg"></p>
+        <button class="btn ghost" id="btn-blk">다시 확인</button>
+      </div>`);
+    const btn = document.getElementById('btn-blk'), msg = document.getElementById('blk-msg');
+    btn.onclick = async () => {
+      btn.disabled = true; msg.className = 'namemsg wait'; msg.textContent = '확인하는 중…';
+      let moved = false;
+      try { moved = await onRetry(); } catch(e){}
+      if(moved) return;
+      btn.disabled = false; msg.className = 'namemsg'; msg.textContent = '아직 막혀 있습니다. 선생님이 풀어 주실 때까지 기다려 주세요.';
+    };
     this.unbindKeys();
   },
 
@@ -2892,6 +2937,7 @@ class GameScene extends Phaser.Scene {
     this.setupDevEntry();
     this.setupLeaveSave();
     this.setupGiftPoll();
+    this.setupLockPoll();
     this.openNameEntry();
   }
 
@@ -2908,9 +2954,14 @@ class GameScene extends Phaser.Scene {
       this.playerName = name;
       ui.setWho(name);
       ui.loading(`${name} 님의 기록을 찾는 중…`);
+      // 선생님이 접속을 막아 두었으면 여기서 멈춘다 (2026-12-17)
       // 서버가 느려도 게임이 멈추지 않는다 — 실패하면 브라우저 저장으로 내려간다
-      SAVE.has(name)
-        .then(info => this.afterCheck(info))
+      SAVE.locked()
+        .then(lk => {
+          if(lk && !this.devOn){ this.kickOut(); return null; }
+          return SAVE.has(name);
+        })
+        .then(info => { if(info) this.afterCheck(info); })
         .catch(() => this.afterCheck({ found:false, haspw:false }));
     });
   }
@@ -2925,7 +2976,12 @@ class GameScene extends Phaser.Scene {
     // (1) 비밀번호가 걸린 기록 — 맞혀야 열린다. 맞는지는 서버가 판단한다.
     if(info.found && info.haspw){
       ui.pwAsk(name, async pw => {
-        const d = await SAVE.open(name, pw);
+        let d;
+        try { d = await SAVE.open(name, pw); }
+        catch(e){                                   // 그 사이 선생님이 접속을 막았다
+          if(/STRIKER_LOCKED/.test(e.message)){ this.kickOut(); return true; }
+          throw e;
+        }
         if(!this.validSave(d)) return false;
         this.playerPw = pw;
         this.loadedSave = d;
@@ -3077,6 +3133,63 @@ class GameScene extends Phaser.Scene {
     ui.toast(g > 0 ? '선생님이 포인트 +' + g + ' P 를 주셨습니다!' : '선생님이 포인트 ' + g + ' P 를 조정했습니다');
   }
 
+  /* 접속 차단 (2026-12-17, 선생님 요청)
+     teacher.html 의 '접속 차단' 을 누르면 서버에 표시(striker_admin.locked)가 켜진다.
+     게임은 CONFIG.lockPollMs 마다 그 표시를 묻고, 켜져 있으면 kickOut() 으로
+     ① 하던 것을 저장하고 ② 전투·PvP 를 정리하고 ③ 로그아웃해서 '접속이 막혀 있습니다' 화면을 띄운다.
+     그 화면에서도 계속 묻다가, 선생님이 풀면 저절로 이름 입력 화면으로 돌아간다.
+     새로 들어오는 것은 이름을 넣는 순간(openNameEntry)과 서버의 striker_login 두 곳에서 막는다.
+     ※ 선생님 기기는 쫓아내지 않는다 — 개발자 모드(devOn)·PvP 관전 중인 화면. */
+  setupLockPoll(){
+    setInterval(async () => {
+      if(this.lockBusy) return;
+      this.lockBusy = true;
+      try {
+        const lk = await SAVE.locked();
+        const blocked = this.titleStage === 'blocked';
+        const teacher = this.devOn || !!(this.pvp && this.pvp.spectate) || !!this.adminPw;
+        if(lk && !blocked && !teacher) this.kickOut();
+        else if(!lk && blocked) this.openNameEntry();      // 선생님이 풀었다 — 다시 들어올 수 있다
+      } finally { this.lockBusy = false; }
+    }, CONFIG.lockPollMs);
+  }
+
+  kickOut(){
+    let st = this.state;
+    if(st === 'dev'){ st = this.devPrevState || 'title'; this.devPrevState = null; this.devBusy = false; this.state = st; }
+    const name = this.playerName, pw = this.playerPw;
+    // ① 하던 웨이브 — 지금 상태로 저장하고 전장을 비운다 (멈춤 화면의 '타이틀로' 와 같은 길)
+    if(['playing', 'paused', 'gate', 'shop', 'down'].includes(st)){
+      if(name) this.autoSave(this.wave > 0 ? this.wave : 1);   // 저장할 값은 지금 바로 만들어진다
+      this.cancelPendingBoss();
+      this.leaveWaveTo(() => {});
+      ui.showBoss(false);
+    }
+    // ② PvP — 경기 중이면 통로를 끊고 나간다(보상 없음), 대기실이면 방에서 빠진다
+    if(st === 'pvpplay' && this.pvp) this.pvpLeaveMatch();
+    if(this.state === 'pvp' || st === 'pvp'){
+      this.pvpStopPolling();
+      if(name && this.pvpRole === 'lobby')
+        SAVE.rpc('striker_room_leave', { p_name: name, p_pw: pw }).catch(() => {});
+      this.pvpRole = null;
+    }
+    // ③ 로그아웃 — 이 기기에서 이름·비밀번호·불러온 기록을 지운다
+    this.playerName = ''; this.playerPw = ''; this.loadedSave = null;
+    this.resetRun();
+    ui.setWho('');
+    this.showBlocked();
+  }
+
+  showBlocked(){
+    this.state = 'title';
+    this.titleStage = 'blocked';
+    ui.blocked(async () => {
+      const lk = await SAVE.locked();
+      if(!lk || this.devOn){ this.openNameEntry(); return true; }
+      return false;
+    });
+  }
+
   // 창을 닫거나 다른 탭으로 옮겨 갈 때 한 번 더 저장한다.
   // 서버까지 못 보낼 수도 있지만 브라우저 저장은 확실히 남는다.
   setupLeaveSave(){
@@ -3144,7 +3257,8 @@ class GameScene extends Phaser.Scene {
     if(prev === 'playing'){ this.physics.world.resume(); this.trail.start(); }
     // 타이틀 화면을 다시 띄운다 — 이름 입력 중이었으면 이름 입력으로 돌아간다
     else if(prev === 'title'){
-      (this.titleStage === 'name' || this.titleStage === 'pw') ? this.openNameEntry() : this.showTitle();
+      if(this.titleStage === 'blocked') this.showBlocked();
+      else (this.titleStage === 'name' || this.titleStage === 'pw') ? this.openNameEntry() : this.showTitle();
     }
   }
 

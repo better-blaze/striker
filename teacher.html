@@ -78,6 +78,15 @@ tr:hover td{background:rgba(53,224,255,.05)}
 .empty{color:var(--ink-dim);padding:24px 4px;text-align:center}
 
 /* 접고 펼치는 상자 — 서버 연결 · 문제 은행 둘 다 쓴다 */
+/* 접속 차단 (2026-12-17) — 막혀 있는 동안은 상자 전체가 빨갛게 보인다 */
+.lockbox{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lockbox .lstate{font-size:16px;font-weight:700}
+.lockbox .lstate .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;background:var(--good);box-shadow:0 0 8px var(--good)}
+.lockbox.on{border-color:var(--bad);background:rgba(255,93,93,.14)}
+.lockbox.on .lstate{color:var(--bad)}
+.lockbox.on .lstate .dot{background:var(--bad);box-shadow:0 0 10px var(--bad);animation:lockBlink 1s steps(2) infinite}
+.lockbox #lockgo{margin-left:auto;font-size:16px;padding:11px 20px}
+@keyframes lockBlink{50%{opacity:.25}}
 details.box{padding:0}
 details.box > summary{
   list-style:none;cursor:pointer;padding:16px 18px;display:flex;align-items:center;
@@ -198,6 +207,13 @@ th .fbtn.on{color:#04121a;background:var(--violet);border-color:var(--violet)}
       <div class="msg" id="msg"></div>
     </div>
   </details>
+
+  <!-- 접속 차단 (2026-12-17) — 누르면 지금 게임하는 학생 모두 로그아웃되고, 풀 때까지 새로 들어올 수 없다 -->
+  <div class="box lockbox" id="lockbox">
+    <span class="lstate" id="lockstate"><span class="dot"></span>연결 전</span>
+    <span class="hint" id="lockhint" style="margin:0">누르면 지금 게임하는 학생이 모두 몇 초 안에 로그아웃되고(하던 기록은 저장됩니다), 풀 때까지 새로 들어올 수 없습니다.</span>
+    <button class="danger" id="lockgo" disabled>🚫 접속 차단</button>
+  </div>
 
   <div class="sum" id="sum"></div>
 
@@ -387,6 +403,7 @@ async function load(){
     $('setup-details').open = false;           // 1.1 — 잘 됐으면 접어서 자리를 아낀다
     render();
     loadQuizStatus();                          // 문제 은행 현황도 같이 받아 온다 (실패해도 조용히 넘어간다)
+    loadLock();                                // 접속 차단 상태도 같이 (2026-12-17)
   }catch(e){
     say('불러오지 못했습니다 — ' + e.message
         + ' · 서버 주소·선생님 비밀번호가 맞는지, SETUP.md 의 SQL 을 실행했는지, '
@@ -1011,6 +1028,45 @@ $('quiz-usedefault').onclick = async () => {
   }
 };
 
+/* 접속 차단 (2026-12-17) — 서버의 표시(striker_admin.locked)를 켜고 끈다.
+   학생 게임은 몇 초마다 그 표시를 묻다가, 켜져 있으면 저장하고 로그아웃한다. */
+let lockOn = null;                  // null = 아직 모름
+function renderLock(r){
+  lockOn = !!(r && r.locked);
+  const box = $('lockbox'), btn = $('lockgo');
+  box.classList.toggle('on', lockOn);
+  $('lockstate').innerHTML = '<span class="dot"></span>' + (lockOn ? '접속 차단 중' : '접속 허용 중')
+    + (r && r.at ? ` <span class="hint" style="margin:0;font-weight:400">(${when(r.at)}부터)</span>` : '');
+  $('lockhint').textContent = lockOn
+    ? '학생들은 지금 게임에 들어올 수 없습니다. 풀면 학생 화면이 저절로 이름 넣는 화면으로 돌아갑니다.'
+    : '누르면 지금 게임하는 학생이 모두 몇 초 안에 로그아웃되고(하던 기록은 저장됩니다), 풀 때까지 새로 들어올 수 없습니다.';
+  btn.textContent = lockOn ? '✅ 차단 풀기' : '🚫 접속 차단';
+  btn.className = lockOn ? '' : 'danger';
+  btn.disabled = false;
+}
+async function loadLock(){
+  try{ renderLock(await rpc('striker_lock_get', {})); }
+  catch(e){
+    $('lockstate').innerHTML = '<span class="dot"></span>확인 못 함';
+    $('lockgo').disabled = true;
+    if(/striker_lock_get|PGRST202|Could not find/.test(e.message))
+      $('lockhint').textContent = '서버에 접속 차단 기능이 아직 없습니다 — SETUP.md 대로 sql/setup.sql 을 Supabase 에 다시 붙여넣고 실행해 주세요.';
+  }
+}
+async function toggleLock(){
+  const on = !lockOn;
+  if(on && !confirm('접속을 차단할까요?\n\n지금 게임하고 있는 학생이 모두 몇 초 안에 로그아웃되고(하던 기록은 저장됩니다),\n다시 풀 때까지 아무도 새로 들어올 수 없습니다.')) return;
+  $('lockgo').disabled = true;
+  try{
+    renderLock(await rpc('striker_admin_lock', { p_admin: $('admin').value, p_on: on }));
+    say(on ? '접속을 차단했습니다. 학생 화면은 5초 안에 로그아웃됩니다.' : '접속 차단을 풀었습니다. 학생들이 다시 들어올 수 있습니다.', 'ok');
+  }catch(e){
+    $('lockgo').disabled = false;
+    say((on ? '차단하지 못했습니다 — ' : '풀지 못했습니다 — ') + e.message
+        + (/striker_admin_lock|PGRST202|Could not find/.test(e.message) ? ' · sql/setup.sql 을 Supabase 에 다시 실행해 주세요.' : ''), 'err');
+  }
+}
+
 async function loadQuizStatus(){
   try{
     const r = await rpc('striker_quiz_get', {});
@@ -1035,6 +1091,7 @@ $('clsgo').onclick = () => {
 };
 $('clsclear').onclick = () => setClass('');
 $('delacct').onclick = deleteAccounts;
+$('lockgo').onclick = toggleLock;
 $('clsname').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('clsgo').click(); } });
 $('clsfilter').onclick = openFilter;
 $('rankopen').onclick = openRank;
