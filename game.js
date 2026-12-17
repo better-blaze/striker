@@ -514,6 +514,26 @@ const SAVE = {
     return this.ask('rpc/' + fn, { method: 'POST', body: JSON.stringify(args) });
   },
 
+  /* ----- 한 이름은 한 기기에서만 (2026-12-17 선생님 요청) -----
+     SESS 는 게임을 켤 때마다 새로 만드는 이 기기의 표시다. 로그인할 때 서버의 이름 줄에 적고(claim),
+     그 뒤 다른 기기가 적으면 이 기기는 저장이 거절되고 5초 안에 로그아웃된다(locked() 가 'other').
+     claimName = 이 기기가 차지한 이름. 비어 있으면(서버 없이 들어옴·아직 기록 없음) 남을 내보내지도, 쫓겨나지도 않는다. */
+  SESS: Date.now().toString(36) + Math.random().toString(36).slice(2, 12),
+  claimName: '', claimNo: 0, sessOff: false,
+  release(){ this.claimName = ''; this.claimNo++; },
+  async claim(name, pw){
+    if(this.sessOff) return;
+    try {
+      if(await this.rpc('striker_sess_claim', { p_name: name, p_pw: pw, p_sess: this.SESS })){ this.claimName = name; this.claimNo++; }
+    } catch(e){
+      if(/HTTP 404|PGRST202/.test(e.message)){          // 옛 SQL — 예전처럼 여러 기기에서 쓸 수 있다
+        this.sessOff = true;
+        console.warn('[중복 로그인] 서버에 striker_sess_claim 이 없습니다 — sql/setup.sql 을 다시 실행해 주세요.');
+      } else throw e;
+    }
+  },
+  withSess(args){ return this.sessOff ? args : Object.assign({ p_sess: this.SESS }, args); },
+
   /* ================= 바깥에서 쓰는 것은 아래 네 가지뿐 ================= */
 
   // 1) 이 이름이 이미 있는지, 비밀번호가 걸려 있는지
@@ -539,6 +559,7 @@ const SAVE = {
   async open(name, pw){
     if(this.on() && this.serverOk !== false){
       try {
+        await this.claim(name, pw);       // 먼저 차지해야 옛 기기의 마지막 저장까지 담긴 기록을 받는다
         const d = await this.rpc('striker_login', { p_name: name, p_pw: pw });
         this.mode = 'server';
         if(d){ d.pw = pw; this.lsSet(name, d); return d; }   // 기기에도 한 벌 남겨 둔다
@@ -556,17 +577,24 @@ const SAVE = {
   },
 
   // 3) 저장 — 브라우저에 먼저, 그 다음 서버에. 쓴 곳을 문자로 돌려준다
-  //    'denied' = 이 이름은 이미 다른 비밀번호로 쓰이고 있다
+  //    'denied' = 이 이름은 이미 다른 비밀번호로 쓰이고 있다 · 'other' = 다른 기기에서 로그인했다
   async save(name, pw, data){
     const okLocal = this.lsSet(name, data);
     if(this.on()){
       try {
-        const ok = await this.rpc('striker_save', { p_name: name, p_pw: pw, p_data: data });
-        if(ok){ this.mode = 'server'; return 'server'; }
+        // 로그인 때 서버가 안 닿았던 기기는 여기서 차지한다 (새 이름이면 아래 저장이 줄을 만들며 차지한다)
+        const no = this.claimNo;
+        if(this.claimName !== name) await this.claim(name, pw);
+        const ok = await this.rpc('striker_save', this.withSess({ p_name: name, p_pw: pw, p_data: data }));
+        if(ok){
+          if(!this.sessOff && !this.claimName && no === this.claimNo) this.claimName = name;
+          this.mode = 'server'; return 'server';
+        }
         console.warn('[저장] 서버가 거절했습니다 — 이 이름은 다른 비밀번호로 쓰이고 있습니다.');
         this.mode = 'denied';
         return 'denied';
       } catch(e){
+        if(/STRIKER_OTHER/.test(e.message)){ this.mode = 'other'; return 'other'; }
         this.serverOk = false;
         console.warn('[저장] 서버에 저장하지 못했습니다 — 브라우저에만 저장했습니다.', e.message);
       }
@@ -582,7 +610,7 @@ const SAVE = {
   async takeGift(name, pw){
     if(!this.on() || this.giftOff || !name) return 0;
     try {
-      const g = await this.rpc('striker_gift_take', { p_name: name, p_pw: pw });
+      const g = await this.rpc('striker_gift_take', this.withSess({ p_name: name, p_pw: pw }));
       return Number.isInteger(g) ? g : 0;
     } catch(e){
       if(/HTTP 404|PGRST202/.test(e.message)){
@@ -596,15 +624,18 @@ const SAVE = {
   // 6) 접속 차단 확인 (2026-12-17) — 선생님이 teacher.html 에서 '접속 차단' 을 켜 두었으면 true.
   //    서버가 없거나·답이 없으면 false(막지 않는다 — 인터넷이 잠깐 끊겼다고 쫓아내지 않는다).
   //    서버에 함수가 없으면(옛 SQL) 404 를 한 번 보고 그 뒤로는 묻지 않는다.
-  //    돌려주는 값:  '' = 막히지 않음 · 'all' = 모두 막힘 · 'one' = 이 이름의 학생만 막힘 (2026-12-17)
+  //    돌려주는 값:  '' = 막히지 않음 · 'all' = 모두 막힘 · 'one' = 이 이름의 학생만 막힘
+  //                    'other' = 막히지는 않았지만 다른 기기에서 이 이름으로 로그인했다 (2026-12-17)
   lockOff: false, blockOff: false,
   async locked(name){
     if(!this.on() || this.lockOff) return '';
     try {
       if(name && !this.blockOff){                       // 이름을 알면 '이 학생만 막혔는지' 까지 한 번에 묻는다
         try {
-          const b = await this.rpc('striker_block_get', { p_name: name });
-          return b && b.blocked ? 'one' : b && b.locked ? 'all' : '';
+          const no = this.claimNo, mine = this.claimName === name;
+          const b = await this.rpc('striker_block_get', mine ? this.withSess({ p_name: name }) : { p_name: name });
+          return b && b.blocked ? 'one' : b && b.locked ? 'all'
+               : b && b.other && mine && no === this.claimNo ? 'other' : '';
         } catch(e){
           if(!/HTTP 404|PGRST202/.test(e.message)) throw e;
           this.blockOff = true;                         // 옛 SQL — 아래의 '모두 막힘' 만 묻는다
@@ -1251,6 +1282,22 @@ const ui = {
       if(moved) return;
       btn.disabled = false; msg.className = 'namemsg'; msg.textContent = '아직 막혀 있습니다. 선생님이 풀어 주실 때까지 기다려 주세요.';
     };
+    this.unbindKeys();
+  },
+
+  // 다른 기기에서 같은 이름으로 로그인해서 이 기기가 로그아웃됐을 때 (2026-12-17)
+  otherDevice(name, onBack){
+    this.show(`
+      <div class="card blockcard othercard">
+        <span class="tag">LOGOUT</span>
+        <div class="blockicon">📱</div>
+        <h2>다른 기기에서 로그인했습니다</h2>
+        <p class="sub"><b>${esc(name)}</b> 이름으로 다른 기기에서 로그인해서 이 기기는 로그아웃되었습니다.<br>
+          기록은 새로 로그인한 기기에서 이어집니다.</p>
+        <p class="sub">내가 한 것이 아니라면 다시 로그인해서 비밀번호를 바꾸거나 선생님께 말씀드리세요.</p>
+        <button class="btn" id="btn-other">이 기기에서 다시 로그인</button>
+      </div>`);
+    document.getElementById('btn-other').onclick = () => onBack();
     this.unbindKeys();
   },
 
@@ -2048,6 +2095,7 @@ const ui = {
     el.textContent = where === 'server' ? '서버에 저장했습니다'
                    : where === 'local'  ? '이 기기에 저장했습니다'
                    : where === 'denied' ? '이 이름은 다른 친구가 쓰고 있습니다'
+                   : where === 'other'  ? '다른 기기에서 로그인했습니다'
                    : '저장하지 못했습니다';
     el.className = 'savetag show' + (where === 'server' || where === 'local' ? '' : ' bad');
     this.saveHide = setTimeout(() => { el.className = 'savetag'; }, 1800);
@@ -3157,6 +3205,7 @@ class GameScene extends Phaser.Scene {
     this.state = 'title';
     this.titleStage = 'name';
     this.playerPw = '';
+    SAVE.release();
     this.blockedName = ''; this.blockedWhy = '';
     ui.nameEntry({ names: SAVE.lsNames(), last: SAVE.lastName() }, name => {
       this.playerName = name;
@@ -3433,6 +3482,9 @@ class GameScene extends Phaser.Scene {
      개발자 모드여도 막는다(학생이 개발자 비밀번호를 알아도 소용없게). */
   mustBlock(lk){
     if(lk === 'one') return true;
+    // 다른 기기에서 로그인 — 개발자 모드여도 로그아웃한다(두 기기가 같은 기록을 서로 덮어쓰므로).
+    // 다만 선생님이 방을 열었거나 관전하는 동안은 미룬다: 경기의 결과를 그 화면이 정한다.
+    if(lk === 'other') return !(this.pvp && this.pvp.spectate) && !(this.state === 'pvp' && this.pvpRole === 'teacher');
     const teacher = this.devOn || !!(this.pvp && this.pvp.spectate) || !!this.adminPw;
     return lk === 'all' && !teacher;
   }
@@ -3454,14 +3506,14 @@ class GameScene extends Phaser.Scene {
     }, CONFIG.lockPollMs);
   }
 
-  // why = 'all'(모두 막힘) | 'one'(이 학생만 막힘)
+  // why = 'all'(모두 막힘) | 'one'(이 학생만 막힘) | 'other'(다른 기기에서 로그인 — 저장하지 않고 나간다)
   kickOut(why = 'all'){
     let st = this.state;
     if(st === 'dev'){ st = this.devPrevState || 'title'; this.devPrevState = null; this.devBusy = false; this.state = st; }
     const name = this.playerName, pw = this.playerPw;
     // ① 하던 웨이브 — 지금 상태로 저장하고 전장을 비운다 (멈춤 화면의 '타이틀로' 와 같은 길)
     if(['playing', 'paused', 'gate', 'shop', 'down'].includes(st)){
-      if(name) this.autoSave(this.wave > 0 ? this.wave : 1);   // 저장할 값은 지금 바로 만들어진다
+      if(name && why !== 'other') this.autoSave(this.wave > 0 ? this.wave : 1);   // 저장할 값은 지금 바로 만들어진다
       this.cancelPendingBoss();
       this.leaveWaveTo(() => {});
       ui.showBoss(false);
@@ -3470,7 +3522,7 @@ class GameScene extends Phaser.Scene {
     if(st === 'pvpplay' && this.pvp) this.pvpLeaveMatch();
     if(this.state === 'pvp' || st === 'pvp'){
       this.pvpStopPolling();
-      if(name && this.pvpRole === 'lobby')
+      if(name && this.pvpRole === 'lobby' && why !== 'other')      // 새 기기가 같은 방에 들어와 있을 수 있다
         SAVE.rpc('striker_room_leave', { p_name: name, p_pw: pw }).catch(() => {});
       this.pvpRole = null;
     }
@@ -3479,6 +3531,13 @@ class GameScene extends Phaser.Scene {
     this.playerName = ''; this.playerPw = ''; this.loadedSave = null;
     this.resetRun();
     ui.setWho('');
+    if(why === 'other'){
+      SAVE.release();
+      this.blockedName = ''; this.blockedWhy = '';
+      this.state = 'title'; this.titleStage = 'other';
+      ui.otherDevice(name, () => this.openNameEntry());
+      return;
+    }
     this.showBlocked();
   }
 
@@ -3560,7 +3619,7 @@ class GameScene extends Phaser.Scene {
     // 타이틀 화면을 다시 띄운다 — 이름 입력 중이었으면 이름 입력으로 돌아간다
     else if(prev === 'title'){
       if(this.titleStage === 'blocked') this.showBlocked();
-      else (this.titleStage === 'name' || this.titleStage === 'pw') ? this.openNameEntry() : this.showTitle();
+      else (this.titleStage === 'name' || this.titleStage === 'pw' || this.titleStage === 'other') ? this.openNameEntry() : this.showTitle();
     }
   }
 
@@ -3686,6 +3745,7 @@ class GameScene extends Phaser.Scene {
         SAVE.save(this.playerName, this.playerPw, data).then(where => {
           alert(where === 'server' ? '학급 서버에 저장했습니다.'
               : where === 'local'  ? '이 기기(브라우저)에 저장했습니다.\n서버 주소·키가 비어 있거나 연결되지 않았습니다.'
+              : where === 'other'  ? '다른 기기에서 이 이름으로 로그인해서 저장하지 않았습니다.'
               : where === 'denied' ? '서버가 거절했습니다.\n이 이름은 이미 다른 비밀번호로 쓰이고 있습니다.'
               : '저장하지 못했습니다. 브라우저 저장이 막혀 있는지 확인하세요.');
         });
@@ -5389,8 +5449,12 @@ class GameScene extends Phaser.Scene {
     if(!this.playerName) return;
     this.saveDirty = false;
     ui.saving(true);
-    SAVE.save(this.playerName, this.playerPw, this.makeSave(waveToStart))
-      .then(where => ui.saving(false, where))
+    const name = this.playerName;
+    SAVE.save(name, this.playerPw, this.makeSave(waveToStart))
+      .then(where => {
+        ui.saving(false, where);
+        if(where === 'other' && this.playerName === name && this.mustBlock('other')) this.kickOut('other');
+      })
       .catch(() => ui.saving(false, 'none'));
   }
 

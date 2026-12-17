@@ -230,11 +230,11 @@ tr.blocked .nm{color:var(--ink-dim)}
     <button class="danger" id="lockgo" disabled>🚫 접속 차단</button>
   </div>
 
-  <!-- 출석 코드 (2026-12-17) — 하루 한 번 두 글자. 학생이 넣으면 카드 5장 중 하나를 골라 포인트를 받는다 -->
+  <!-- 출석 코드 (2026-12-17) — 하루 한 번 1~5글자. 학생이 넣으면 카드 5장 중 하나를 골라 포인트를 받는다 -->
   <div class="box attbox" id="attbox">
     <h2>🎴 오늘의 출석 코드</h2>
     <span class="acode none" id="attcode">연결 전</span>
-    <input type="text" id="attin" maxlength="6" placeholder="두 글자" autocomplete="off">
+    <input type="text" id="attin" maxlength="12" placeholder="1~5글자" autocomplete="off">
     <button id="attgo" disabled>이 코드로 정하기</button>
     <button class="ghost" id="attoff" disabled>오늘 출석 닫기</button>
     <p class="alist" id="attlist">코드는 오늘 하루만 통합니다. 학생이 게임 첫 화면의 <b>출석 카드 받기</b>에 넣으면
@@ -1147,7 +1147,7 @@ async function loadAttend(){
 async function setAttend(code){
   // 전각 글자·빈칸을 정리한다 — 학생 쪽(game.js normAnswer)과 같은 규칙이라야 서로 맞는다
   const c = String(code).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-  if(code !== '' && [...c].length !== 2){ say('출석 코드는 두 글자로 정해 주세요. (예: 사과)', 'err'); $('attin').focus(); return; }
+  if(code !== '' && ([...c].length < 1 || [...c].length > 5)){ say('출석 코드는 1~5글자로 정해 주세요. (예: 사과)', 'err'); $('attin').focus(); return; }
   $('attgo').disabled = $('attoff').disabled = true;
   try{
     renderAttend(await rpc('striker_admin_attend_set', { p_admin: $('admin').value, p_code: c }));
@@ -1186,7 +1186,7 @@ $('delacct').onclick = deleteAccounts;
 $('lockgo').onclick = toggleLock;
 $('blockgo').onclick = () => setBlocked(true);
 $('unblockgo').onclick = () => setBlocked(false);
-$('attgo').onclick = () => setAttend($('attin').value.trim() || ' ');     // 빈칸이면 '두 글자로' 안내가 뜬다
+$('attgo').onclick = () => setAttend($('attin').value.trim() || ' ');     // 빈칸이면 '1~5글자로' 안내가 뜬다
 $('attoff').onclick = () => { if(confirm('오늘 출석을 닫을까요? 아직 안 받은 학생은 코드를 넣을 수 없게 됩니다.')) setAttend(''); };
 $('attin').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); $('attgo').click(); } });
 $('clsname').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('clsgo').click(); } });
