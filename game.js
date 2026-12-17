@@ -47,8 +47,8 @@ const CONFIG = {
   invulnMs: 650,          // 피격 후 무적 시간
   moveSpeed: 330,         // 키보드로 움직이는 속도 (초당 몇 px). 화면 가로가 480px 입니다.
   // --- 가상 조이스틱 (2026-12-17, 손가락 터치일 때만) ---
-  joyRadius: 62,          // 화면에 그리는 조이스틱 원의 크기(px). 속도와는 상관없다 — 어느 만큼 밀든 키보드와 같은 moveSpeed
-  joyDead: 7,             // 처음 누른 자리에서 이만큼(px)까지는 안 움직인다 (손 떨림). 넘으면 바로 제 속도
+  joyRadius: 62,          // 손가락을 이만큼(px) 밀면 최고 속도(moveSpeed). 작을수록 조금만 밀어도 빨라진다
+  joyDead: 7,             // 처음 누른 자리에서 이만큼(px)까지는 안 움직인다 (손 떨림). 넘으면 천천히부터
   dragEase: 0.22,         // 손가락으로 끌 때 따라오는 정도 (1에 가까울수록 즉각 반응)
 
   // --- 충돌 ---
@@ -81,7 +81,7 @@ const CONFIG = {
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
-  pvpBulletMul: 0.6,      // PvP 에서 모든 기체(지원 폭격기 포함)의 탄 속도 = 혼자 하기의 이 배 (2026-12-17 선생님 요청 — 못 피한다)
+  pvpBulletMul: 0.6,      // PvP 에서 모든 기체(지원 폭격기 포함)의 탄이 **날아가는** 속도(쏘는 간격은 그대로) = 혼자 하기의 이 배 (2026-12-17 선생님 요청 — 못 피한다)
   pvpMissileSpeed: 300,   // PvP 유도탄의 최고 속도(px/s). 혼자 하기(440)보다 느리다 — 피할 수 있게
   pvpMissileTurn: 0.0016, // PvP 유도탄이 방향을 트는 정도(라디안/ms). 크면 못 피한다 (혼자 하기는 0.0052)
   pvpRepairMin: 10,       // 시그너스의 수리 — PvP 에서 우리 팀 모두가 최대 HP 의 이 %부터
@@ -179,7 +179,7 @@ const CONFIG = {
   stealthSec: 10,         // 스텔스 무적 시간(초)
   stealthWarnSec: 2,      // 스텔스가 끝나기 몇 초 전부터 깜빡여 알려 줄지
   empSec: 10,             // EMP 로 적이 못 쏘는 시간(초)
-  empSlowDiv: 2.2,        // EMP 동안 적기가 내려오는 속도를 이 수로 나눈다 = 2.2배 느리게 (2026-12-17, PvP 는 그대로)
+  empSlowDiv: 2.5,        // EMP 동안 적기가 내려오는 속도를 이 수로 나눈다 = 2.5배 느리게 (2026-12-17, PvP 는 그대로)
   // --- 기체 고유 능력 (2026-12-17) — 버튼 없이 저절로 일어난다. 혼자 하기·PvP 둘 다 ---
   autoMissileSec: 3,      // 타이푼: 이 간격(초)마다 유도탄 1발
   autoMissilePerPower: 0.2, //       공격력 업그레이드 1단계마다 간격이 이만큼(초) 짧아진다 → 6단계면 1.8초
@@ -318,7 +318,7 @@ const FOE = t => (t === 1 ? 2 : 1);
 
 /* 이 파일의 판 번호. 경기에 들어갈 때 서로 알려 주고, 다르면 화면에 알린다.
    학교 컴퓨터는 옛 game.js 를 캐시에 들고 있는 일이 잦아서 — 그러면 새 기능이 통째로 안 보인다. */
-const GAME_VER = '2026-12-17b';
+const GAME_VER = '2026-12-17c';
 
 /* 경기 방식 — 방을 열 때 선생님이 고른다.
    life : 시간 제한 없이, 팀이 나눠 쓰는 목숨(인원 × CONFIG.pvpLivesPer)을 먼저 0으로 만든 쪽이 이긴다.
@@ -871,7 +871,7 @@ const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HELP_CONTROLS = `
   <ul>
     <li><b>이동</b> — <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 또는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.
-      태블릿·휴대폰은 화면 <b>아무 곳이나 누르면 그 자리에 조이스틱</b>이 생깁니다. 밀고 있는 쪽으로 <b>키보드와 같은 속도</b>로 움직입니다.
+      태블릿·휴대폰은 화면 <b>아무 곳이나 누르면 그 자리에 조이스틱</b>이 생깁니다. 조금 밀면 천천히, 멀리 밀면 빠르게 움직입니다.
       멈춤 화면에서 <b>손가락 따라오기</b>로 바꿀 수 있습니다(PvP 는 모두 조이스틱).</li>
     <li><b>발사</b> — 자동입니다. 피하는 데만 집중하세요.</li>
     <li><b>아이템</b> — 화면 맨 위 버튼을 누르거나 숫자 키
@@ -880,7 +880,7 @@ const HELP_CONTROLS = `
     <li><b>멈춤</b> — <kbd>Space</kbd> 또는 아이템 줄 아래 오른쪽의 멈춤 버튼. 멈춘 화면에서 상점·PvP 로 갈 수 있고, 그때 저장됩니다.</li>
     <li><b>동전</b> — 적을 잡으면 떨어집니다. <b>주워야</b> 포인트가 됩니다.
       가끔 동전 대신 <b>아이템</b>이 떨어지니 놓치지 마세요.</li>
-    <li><b>출석 카드</b> — 선생님이 알려 주는 <b>오늘의 두 글자 코드</b>를 넣으면 카드 5장 중 한 장을 골라 포인트를 받습니다(하루 한 번).</li>
+    <li><b>출석 카드</b> — 선생님이 알려 주는 <b>오늘의 출석 코드</b>를 넣으면 카드 5장 중 한 장을 골라 포인트를 받습니다(하루 한 번).</li>
     <li><b>퀴즈</b> — 웨이브를 정리하면 나옵니다. 맞히면 포인트, 퀴즈 화면에서는 숫자 키로 보기를 고릅니다.</li>
   </ul>`;
 
@@ -1332,8 +1332,8 @@ const ui = {
       <div class="card">
         <span class="tag">ATTENDANCE</span>
         <h2>오늘의 출석 코드</h2>
-        <p class="sub">선생님이 알려 주신 <b>두 글자</b>를 넣으면 카드 5장 중 한 장을 고를 수 있습니다. 하루에 한 번만 받을 수 있어요.</p>
-        <input class="namein attcode" id="att-in" type="text" maxlength="6" autocomplete="off" placeholder="두 글자">
+        <p class="sub">선생님이 알려 주신 <b>출석 코드</b>를 넣으면 카드 5장 중 한 장을 고를 수 있습니다. 하루에 한 번만 받을 수 있어요.</p>
+        <input class="namein attcode" id="att-in" type="text" maxlength="12" autocomplete="off" placeholder="출석 코드">
         <p class="namemsg" id="att-msg"></p>
         <button class="btn" id="btn-att-ok">확인</button>
         <div class="subbtns"><button class="btn ghost sm" id="btn-att-out">돌아가기</button></div>
@@ -3240,7 +3240,7 @@ class GameScene extends Phaser.Scene {
   }
 
   /* ---------- 출석 카드 (2026-12-17 선생님 요청) ----------
-     선생님이 teacher.html 에서 오늘의 두 글자 코드를 정한다. 학생이 그 코드를 넣으면 카드 다섯 장 중 하나를 고른다.
+     선생님이 teacher.html 에서 오늘의 출석 코드(1~5글자)를 정한다. 학생이 그 코드를 넣으면 카드 다섯 장 중 하나를 고른다.
      카드의 값과 순서는 **서버가 학생마다 따로** 섞고(striker_attend_open), 고르기 전에는 알려 주지 않는다.
      하루 한 번도 서버가 지킨다 — 다른 기기에서 다시 들어와도 같은 카드, 이미 골랐으면 그 결과만 보인다.
      포인트는 선생님 지급과 같은 길(gift → striker_gift_take)로 들어와서 자동 저장에 덮이지 않는다. */
@@ -3268,7 +3268,7 @@ class GameScene extends Phaser.Scene {
       try {
         const r = await SAVE.rpc('striker_attend_open', Object.assign({ p_code: code }, who));
         if(!here()) return '';
-        if(r.why === 'wrong')  return '코드가 다릅니다. 선생님이 알려 주신 두 글자를 다시 확인해 보세요.';
+        if(r.why === 'wrong')  return '코드가 다릅니다. 선생님이 알려 주신 코드를 다시 확인해 보세요.';
         if(r.why === 'closed') return '선생님이 아직 오늘의 코드를 정하지 않았습니다.';
         showCards(r.done ? Object.assign({ old: true }, r) : {});
         return '';
@@ -3778,7 +3778,7 @@ class GameScene extends Phaser.Scene {
 
   /* ---------- 가상 조이스틱 (2026-12-17 선생님 요청) ----------
      손가락으로 누른 자리에 나타나고 떼면 사라진다. 잡고 있는 동안 가운데는 처음 누른 자리에 그대로 있고,
-     얼마나 밀든 속도는 키보드와 같다(방향만 정한다).
+     조금 밀면 천천히, joyRadius 만큼(또는 그보다 멀리) 밀면 키보드와 같은 최고 속도다.
      마우스는 예전처럼 기체가 따라온다. 혼자 하기에서는 멈춤 화면에서 고르고(SAVE.getCtl), PvP 터치는 모두 조이스틱이다. */
   joyOk(){                                   // 지금 내 기체를 움직일 수 있는 화면인가
     return this.state === 'playing' || (this.state === 'pvpplay' && !!this.pvp && !this.pvp.spectate);
@@ -3806,7 +3806,7 @@ class GameScene extends Phaser.Scene {
       .lineStyle(3, COL.cyan, 0.45).strokeCircle(j.bx, j.by, R)
       .fillStyle(COL.white, 0.45).fillCircle(j.bx + dx * k, j.by + dy * k, 25);
   }
-  // 이번 프레임에 움직일 방향 — 길이는 언제나 1(안 움직이면 null). 키보드가 먼저, 다음이 조이스틱. 혼자 하기와 PvP 가 같이 쓴다.
+  // 이번 프레임에 움직일 방향 — 길이 0~1 (1 = 최고 속도, 안 움직이면 null). 키보드가 먼저, 다음이 조이스틱. 혼자 하기와 PvP 가 같이 쓴다.
   moveInput(){
     let x = 0, y = 0;
     if(this.cursors.left.isDown  || this.keys.A.isDown) x -= 1;
@@ -3819,8 +3819,9 @@ class GameScene extends Phaser.Scene {
     }
     if(!this.joy) return null;
     const dx = this.joy.x - this.joy.bx, dy = this.joy.y - this.joy.by, d = Math.hypot(dx, dy);
-    if(d <= CONFIG.joyDead) return null;
-    return { x: dx / d, y: dy / d, tilt: dx / d * 7 };   // 길이는 언제나 1 — 키보드와 같은 일정한 속도
+    const power = Phaser.Math.Clamp((d - CONFIG.joyDead) / (CONFIG.joyRadius - CONFIG.joyDead), 0, 1);
+    if(!power) return null;
+    return { x: dx / d * power, y: dy / d * power, tilt: dx / d * power * 7 };
   }
 
   /* ---------- 잠시 멈추기 ---------- */
@@ -4319,9 +4320,15 @@ class GameScene extends Phaser.Scene {
       if(!sh.alive) this.pvpRevive(sh);
     }
     else if(m.t === 'f'){
-      // 묶어 보낸 자리들을 한 번에 뿌린다 (위력·개수·발사각은 묶음 전체가 같다).
+      // 묶어 보낸 자리들을 **쏜 간격 그대로** 뿌린다 (위력·개수·발사각은 묶음 전체가 같다).
+      // 받은 순간 한꺼번에 뿌렸더니 여러 발이 겹쳐 한 덩어리로 보이고 그 사이가 비었다(2026-12-17 관전 화면).
+      // 묶는 간격만큼 일정하게 늦춰 그리면 고르게 나온다 — 기체 자리도 그만큼 늦게 오므로 서로 맞는다.
       // `p` 가 없으면 옛 판이 보낸 한 발짜리 소식이다 — 판이 섞여도 동작은 하게 둔다.
-      if(m.p) m.p.forEach(q => this.pvpSpawnBullets(sh.team, q[0], this.pvpFlip(q[1]), m.d, m.c, m.s));
+      if(m.p) m.p.forEach(q => {
+        const put = () => { if(this.pvp === P && P.on && !P.ended) this.pvpSpawnBullets(sh.team, q[0], this.pvpFlip(q[1]), m.d, m.c, m.s); };
+        const wait = q[2] == null ? 0 : CONFIG.pvpFireMs * P.mode - q[2];     // 옛 판은 셋째 칸이 없다 → 바로
+        if(wait > 0) this.time.delayedCall(wait, put); else put();
+      });
       else this.pvpSpawnBullets(sh.team, m.x, this.pvpFlip(m.y), m.d, m.c, m.s);
       // 타이푼의 저절로 나가는 유도탄 — 같은 소식에 자리만 얹어 온다
       if(m.ms) m.ms.forEach(q => this.pvpSpawnMissile(sh.team, q[0], this.pvpFlip(q[1]), m.md, 0));
@@ -4529,7 +4536,7 @@ class GameScene extends Phaser.Scene {
     // 한 번만 적어 두고(pvpUpdate 의 fireNetCd 가 자리만 모아서) 묶어 보낸다.
     const P = this.pvp;
     P.fireQ = P.fireQ || [];
-    P.fireQ.push([Math.round(this.player.x), Math.round(this.pvpFlip(this.player.y))]);
+    P.fireQ.push([Math.round(this.player.x), Math.round(this.pvpFlip(this.player.y)), this.time.now]);   // 셋째 = 쏜 시각
     P.fireD = dmg; P.fireC = n; P.fireS = this.spread;
   }
 
@@ -5106,7 +5113,8 @@ class GameScene extends Phaser.Scene {
         P.fireNetCd = CONFIG.pvpFireMs * P.mode;
         const mis = P.misQ && P.misQ.length;
         if((P.fireQ && P.fireQ.length) || mis){
-          const msg = { t:'f', p:P.fireQ || [], d:P.fireD, c:P.fireC, s:P.fireS, tm:P.team };
+          // 셋째 칸은 '보내기 몇 ms 전에 쐈는지' 로 바꿔 보낸다 — 받는 쪽이 쏜 간격 그대로 그린다
+          const msg = { t:'f', p:(P.fireQ || []).map(q => [q[0], q[1], Math.round(time - q[2])]), d:P.fireD, c:P.fireC, s:P.fireS, tm:P.team };
           if(mis){ msg.ms = P.misQ; msg.md = P.misD; P.misQ = []; }   // 유도탄도 같은 소식에 얹는다 (통신량 아끼기)
           NET.send(msg);
           P.fireQ = [];
