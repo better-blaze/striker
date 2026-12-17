@@ -47,8 +47,8 @@ const CONFIG = {
   invulnMs: 650,          // 피격 후 무적 시간
   moveSpeed: 330,         // 키보드로 움직이는 속도 (초당 몇 px). 화면 가로가 480px 입니다.
   // --- 가상 조이스틱 (2026-12-17, 손가락 터치일 때만) ---
-  joyRadius: 62,          // 손가락을 이만큼(px) 밀면 최고 속도(moveSpeed). 작을수록 조금만 밀어도 빨라진다
-  joyDead: 7,             // 이만큼까지는 안 움직인다 (손 떨림)
+  joyRadius: 62,          // 화면에 그리는 조이스틱 원의 크기(px). 속도와는 상관없다 — 어느 만큼 밀든 키보드와 같은 moveSpeed
+  joyDead: 7,             // 처음 누른 자리에서 이만큼(px)까지는 안 움직인다 (손 떨림). 넘으면 바로 제 속도
   dragEase: 0.22,         // 손가락으로 끌 때 따라오는 정도 (1에 가까울수록 즉각 반응)
 
   // --- 충돌 ---
@@ -81,7 +81,7 @@ const CONFIG = {
   giftPollMs: 10000,      // 선생님이 teacher.html 에서 준 포인트를 이 간격으로 받아 온다      // 전투 중에도 이 간격으로 저장한다 (웨이브를 못 깨도 포인트가 남게)
 
   /* ----- PvP 대전 ----- */
-  pvpBulletMul: 0.8,      // PvP 에서 모든 기체(지원 폭격기 포함)의 탄 속도 = 혼자 하기의 이 배 (2026-12-17 선생님 요청 — 못 피한다)
+  pvpBulletMul: 0.6,      // PvP 에서 모든 기체(지원 폭격기 포함)의 탄 속도 = 혼자 하기의 이 배 (2026-12-17 선생님 요청 — 못 피한다)
   pvpMissileSpeed: 300,   // PvP 유도탄의 최고 속도(px/s). 혼자 하기(440)보다 느리다 — 피할 수 있게
   pvpMissileTurn: 0.0016, // PvP 유도탄이 방향을 트는 정도(라디안/ms). 크면 못 피한다 (혼자 하기는 0.0052)
   pvpRepairMin: 10,       // 시그너스의 수리 — PvP 에서 우리 팀 모두가 최대 HP 의 이 %부터
@@ -179,7 +179,7 @@ const CONFIG = {
   stealthSec: 10,         // 스텔스 무적 시간(초)
   stealthWarnSec: 2,      // 스텔스가 끝나기 몇 초 전부터 깜빡여 알려 줄지
   empSec: 10,             // EMP 로 적이 못 쏘는 시간(초)
-  empSlowDiv: 1.5,        // EMP 동안 적기가 내려오는 속도를 이 수로 나눈다 = 1.5배 느리게 (2026-12-17, PvP 는 그대로)
+  empSlowDiv: 2.2,        // EMP 동안 적기가 내려오는 속도를 이 수로 나눈다 = 2.2배 느리게 (2026-12-17, PvP 는 그대로)
   // --- 기체 고유 능력 (2026-12-17) — 버튼 없이 저절로 일어난다. 혼자 하기·PvP 둘 다 ---
   autoMissileSec: 3,      // 타이푼: 이 간격(초)마다 유도탄 1발
   autoMissilePerPower: 0.2, //       공격력 업그레이드 1단계마다 간격이 이만큼(초) 짧아진다 → 6단계면 1.8초
@@ -318,7 +318,7 @@ const FOE = t => (t === 1 ? 2 : 1);
 
 /* 이 파일의 판 번호. 경기에 들어갈 때 서로 알려 주고, 다르면 화면에 알린다.
    학교 컴퓨터는 옛 game.js 를 캐시에 들고 있는 일이 잦아서 — 그러면 새 기능이 통째로 안 보인다. */
-const GAME_VER = '2026-12-17a';
+const GAME_VER = '2026-12-17b';
 
 /* 경기 방식 — 방을 열 때 선생님이 고른다.
    life : 시간 제한 없이, 팀이 나눠 쓰는 목숨(인원 × CONFIG.pvpLivesPer)을 먼저 0으로 만든 쪽이 이긴다.
@@ -716,7 +716,7 @@ function checkQuizAnswer(q, given){
   }
 }
 
-// 정답을 사람이 읽는 글로 — 결과 화면과 개발자 패널이 쓴다
+// 정답을 사람이 읽는 글로 — 개발자 패널만 쓴다 (학생 화면에는 정답을 보여 주지 않는다)
 function quizAnswerText(q){
   switch(quizType(q)){
     case 'short': return q.ans.join(' 또는 ');
@@ -871,7 +871,7 @@ const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HELP_CONTROLS = `
   <ul>
     <li><b>이동</b> — <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 또는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.
-      태블릿·휴대폰은 화면 <b>아무 곳이나 누르면 그 자리에 조이스틱</b>이 생깁니다. 조금 밀면 천천히, 끝까지 밀면 빠르게 움직입니다.
+      태블릿·휴대폰은 화면 <b>아무 곳이나 누르면 그 자리에 조이스틱</b>이 생깁니다. 밀고 있는 쪽으로 <b>키보드와 같은 속도</b>로 움직입니다.
       멈춤 화면에서 <b>손가락 따라오기</b>로 바꿀 수 있습니다(PvP 는 모두 조이스틱).</li>
     <li><b>발사</b> — 자동입니다. 피하는 데만 집중하세요.</li>
     <li><b>아이템</b> — 화면 맨 위 버튼을 누르거나 숫자 키
@@ -2115,10 +2115,11 @@ const ui = {
       reveal(given, ok);
       const earned = ok ? (earn.quiz != null ? earn.quiz : CONFIG.pointsCorrect) : CONFIG.pointsWrong;
       const e = earn;
-      // 객관식은 정답 보기가 초록으로 보이니 따로 안 적는다. 나머지는 틀렸을 때 정답을 글로 보여 준다.
-      const ansLine = (!ok && type !== 'mc') ? `<span class="qans">정답 — ${esc(quizAnswerText(item))}</span>` : '';
+      // ★ 틀렸을 때는 정답도 해설도 보여 주지 않는다 (2026-12-17 선생님 요청) — 일부러 틀려서 답을 알아낸 뒤
+      //   같은 문제가 다시 나오면 맞히는 길을 막는다. 해설에는 정답이 적혀 있는 일이 많아 같이 감춘다.
+      const note = ok ? esc(item.why || '') : '정답은 알려 주지 않습니다. 이 문제는 나중에 다시 나올 수 있으니 다시 생각해 보세요.';
       document.getElementById('verdict-slot').innerHTML =
-        `<p class="verdict"><b>${ok ? '정답입니다!' : '아쉬워요.'}</b> ${esc(item.why || '')}${ansLine}</p>
+        `<p class="verdict"><b>${ok ? '정답입니다!' : '아쉬워요.'}</b> ${note}</p>
          <div class="earn">
            이번 웨이브 격추 <b>+${e.wave} P</b> · 퀴즈 ${ok ? '정답' : '오답'} <b>+${earned} P</b>
            <span class="total">보유 포인트 <b>${(e.total + earned).toLocaleString()} P</b></span>
@@ -2130,30 +2131,17 @@ const ui = {
       this.bindKeys(ev => { if(ev.key===' '||ev.key==='Enter'){ ev.preventDefault(); nb.click(); } });
     };
 
-    // ── 판정 뒤 무엇이 맞고 틀렸는지 색칠 ──
+    // ── 판정 뒤 색칠 — 학생이 고른 것만 칠한다. 틀렸으면 고른 것 전부를 똑같이 빨강으로 한다
+    //    (어느 것이 맞았는지 나눠 칠하면 그것도 정답을 알려 주는 셈이다) ──
     const reveal = (given, ok) => {
-      if(type === 'mc'){
-        buttons.forEach((b, bi) => {
-          if(bi === item.c) b.classList.add('correct');
-          else if(bi === given) b.classList.add('wrong');
-        });
-      } else if(type === 'multi'){
-        buttons.forEach((b, bi) => {
-          const should = item.cs.includes(bi), picked = given.includes(bi);
-          if(should) b.classList.add('correct');
-          else if(picked) b.classList.add('wrong');
-        });
-      } else if(type === 'order'){
-        given.forEach((bi, pos) => buttons[bi].classList.add(item.ord[pos] === bi ? 'correct' : 'wrong'));
-      } else if(type === 'match'){
-        el.querySelectorAll('.mL').forEach(b => {
-          const li = +b.dataset.l, r = given[li];
-          // 짝 색(pc0~4)을 떼고 초록/빨강만 남긴다 — 둘 다 테두리 색이라 짝 색이 이기면 판정이 안 보인다
-          b.className = 'choice mL ' + (item.pairs[r] && item.pairs[r][1] === item.pairs[li][1] ? 'correct' : 'wrong');
-        });
-      } else if(type === 'short'){
-        el.querySelector('#qa-in').classList.add(ok ? 'correct' : 'wrong');
-      }
+      const cls = ok ? 'correct' : 'wrong';
+      if(type === 'mc') buttons[given].classList.add(cls);
+      else if(type === 'multi' || type === 'order') given.forEach(bi => buttons[bi].classList.add(cls));
+      else if(type === 'match'){
+        // 짝 색(pc0~4)을 떼고 판정 색만 남긴다 — 둘 다 테두리 색이라 짝 색이 이기면 판정이 안 보인다
+        el.querySelectorAll('.mL').forEach(b => { b.className = 'choice mL ' + cls; });
+        el.querySelectorAll('.mR').forEach(b => { b.className = 'choice mR ' + cls; });
+      } else el.querySelector('#qa-in').classList.add(cls);
     };
 
     // ── 유형별 조작 ──
@@ -3789,7 +3777,8 @@ class GameScene extends Phaser.Scene {
   }
 
   /* ---------- 가상 조이스틱 (2026-12-17 선생님 요청) ----------
-     손가락으로 누른 자리에 나타나고 떼면 사라진다. 조금 밀면 천천히, joyRadius 만큼 밀면 키보드와 같은 최고 속도.
+     손가락으로 누른 자리에 나타나고 떼면 사라진다. 잡고 있는 동안 가운데는 처음 누른 자리에 그대로 있고,
+     얼마나 밀든 속도는 키보드와 같다(방향만 정한다).
      마우스는 예전처럼 기체가 따라온다. 혼자 하기에서는 멈춤 화면에서 고르고(SAVE.getCtl), PvP 터치는 모두 조이스틱이다. */
   joyOk(){                                   // 지금 내 기체를 움직일 수 있는 화면인가
     return this.state === 'playing' || (this.state === 'pvpplay' && !!this.pvp && !this.pvp.spectate);
@@ -3804,22 +3793,20 @@ class GameScene extends Phaser.Scene {
     this.joyDraw();
   }
   joyMove(p){
-    const j = this.joy, R = CONFIG.joyRadius;
-    j.x = p.x; j.y = p.y;
-    // 손가락이 원 밖으로 나가면 원이 따라간다 — 반대로 꺾을 때 멀리 되돌아오지 않아도 된다
-    const dx = j.x - j.bx, dy = j.y - j.by, d = Math.hypot(dx, dy);
-    if(d > R){ j.bx += dx / d * (d - R); j.by += dy / d * (d - R); }
+    this.joy.x = p.x; this.joy.y = p.y;      // 가운데(bx,by)는 옮기지 않는다 (2026-12-17 선생님 요청)
     this.joyDraw();
   }
   joyEnd(){ this.joy = null; this.joyGfx.clear(); }
   joyDraw(){
     const j = this.joy, R = CONFIG.joyRadius;
+    // 손가락이 원 밖으로 나가도 손잡이는 원 테두리까지만 그린다
+    const dx = j.x - j.bx, dy = j.y - j.by, k = Math.min(1, R / (Math.hypot(dx, dy) || 1));
     this.joyGfx.clear()
       .fillStyle(COL.cyan, 0.10).fillCircle(j.bx, j.by, R)
       .lineStyle(3, COL.cyan, 0.45).strokeCircle(j.bx, j.by, R)
-      .fillStyle(COL.white, 0.45).fillCircle(j.x, j.y, 25);
+      .fillStyle(COL.white, 0.45).fillCircle(j.bx + dx * k, j.by + dy * k, 25);
   }
-  // 이번 프레임에 움직일 방향 — 길이 0~1 (1 = 최고 속도). 키보드가 먼저, 다음이 조이스틱. 혼자 하기와 PvP 가 같이 쓴다.
+  // 이번 프레임에 움직일 방향 — 길이는 언제나 1(안 움직이면 null). 키보드가 먼저, 다음이 조이스틱. 혼자 하기와 PvP 가 같이 쓴다.
   moveInput(){
     let x = 0, y = 0;
     if(this.cursors.left.isDown  || this.keys.A.isDown) x -= 1;
@@ -3832,9 +3819,8 @@ class GameScene extends Phaser.Scene {
     }
     if(!this.joy) return null;
     const dx = this.joy.x - this.joy.bx, dy = this.joy.y - this.joy.by, d = Math.hypot(dx, dy);
-    const power = Phaser.Math.Clamp((d - CONFIG.joyDead) / (CONFIG.joyRadius - CONFIG.joyDead), 0, 1);
-    if(!power) return null;
-    return { x: dx / d * power, y: dy / d * power, tilt: dx / d * power * 7 };
+    if(d <= CONFIG.joyDead) return null;
+    return { x: dx / d, y: dy / d, tilt: dx / d * 7 };   // 길이는 언제나 1 — 키보드와 같은 일정한 속도
   }
 
   /* ---------- 잠시 멈추기 ---------- */
@@ -6596,7 +6582,7 @@ class GameScene extends Phaser.Scene {
       if(type === 'boss') return;
       // EMP · 원자폭탄 직후에는 파랗게 굳어 못 쏜다
       const frozen = time < this.empUntil || time < this.nukeCalmUntil;
-      // EMP 동안에는 1.5배 느리게 내려온다 — EMP 중에 새로 나온 적도, 끝나면 원래 속도로
+      // EMP 동안에는 empSlowDiv 배 느리게 내려온다 — EMP 중에 새로 나온 적도, 끝나면 원래 속도로
       const slow = time < this.empUntil;
       if(slow !== !!e.getData('slow')){
         e.setData('slow', slow);
